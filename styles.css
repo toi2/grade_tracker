@@ -148,6 +148,7 @@ body {
 }
 .import-export-container {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 10px;
     margin-top: 14px;
@@ -339,4 +340,136 @@ input:checked + .slider:before {
 }
 .lock-indicator.unlocked {
     color: #22C55E;
+}
+/* Grade sheet preview */
+.sheet-dialog {
+    width: min(640px, calc(100vw - 16px));
+    max-width: none;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 0;
+    background-color: #1a1a1a;
+    color: #e5e5e5;
+    border: 1px solid #2d2d2d;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.sheet-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+.sheet-dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.7);
+}
+.sheet-header, .sheet-footer {
+    padding: 12px;
+}
+.sheet-header {
+    border-bottom: 1px solid #2d2d2d;
+}
+.sheet-footer {
+    border-top: 1px solid #2d2d2d;
+}
+.sheet-title {
+    font-size: 18px;
+    font-weight: 700;
+}
+.sheet-note, .sheet-grade {
+    font-size: 12px;
+    color: #a1a1aa;
+}
+.sheet-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+}
+.sheet-warnings {
+    margin-bottom: 12px;
+    padding: 8px 8px 8px 24px;
+    list-style: disc;
+    font-size: 13px;
+    color: #fbbf24;
+    border: 1px solid #78590f;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+.sheet-semester {
+    min-width: 0;
+    margin-bottom: 16px;
+}
+.sheet-semester-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+.sheet-course {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 8px;
+    background-color: #141414;
+    border-radius: 6px;
+    padding: 8px;
+    margin-top: 6px;
+}
+.sheet-name {
+    width: 100%;
+    font-size: 13px;
+    border-radius: 4px;
+    padding: 4px 6px;
+}
+.sheet-details, .sheet-course .sheet-reason {
+    grid-column: 2;
+}
+.sheet-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+}
+.sheet-field {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: #a1a1aa;
+}
+.sheet-field input {
+    width: 68px;
+    border-radius: 4px;
+    padding: 3px;
+    text-align: center;
+}
+.sheet-field input[aria-invalid="true"] {
+    border-color: #ef4444;
+}
+.sheet-reason {
+    font-size: 12px;
+    color: #fbbf24;
+}
+.sheet-off .sheet-name, .sheet-off .sheet-details {
+    opacity: 0.55;
+}
+.sheet-check {
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+.sheet-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.sheet-buttons button {
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 8px;
+    padding: 6px 14px;
+}
+.sheet-buttons button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }

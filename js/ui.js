@@ -4,6 +4,9 @@
 
 import { averageCGPA, compareSemesters, courseResult, formatCGPA, weightSummary } from './grades.js';
 import { createStore, exportText, parseData, NewerVersionError } from './store.js';
+import { GradeSheetError, mergeSemesters, parseGradeSheet, planImport } from './gradesheet.js';
+import { readPdfItems } from './pdf-read.js';
+import { openSheetDialog } from './sheet-dialog.js';
 
 const CHART_COLORS = [
     'rgba(79, 70, 229, 0.7)', 'rgba(96, 165, 250, 0.7)', 'rgba(52, 211, 153, 0.7)',
@@ -126,13 +129,14 @@ const COMPONENT_FIELDS = {
     'component-weight': 'weight'
 };
 
-export const initApp = ({ window, storage, Chart }) => {
+export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     const { document } = window;
     const byId = (id) => document.getElementById(id);
 
     const semestersContainer = byId('semesters-container');
     const toggleLockBtn = byId('toggle-lock-btn');
     const importFile = byId('import-file');
+    const sheetFile = byId('sheet-file');
     const notification = byId('notification');
     const searchInput = byId('search-input');
     const searchResultsInfo = byId('search-results-info');
@@ -151,6 +155,7 @@ export const initApp = ({ window, storage, Chart }) => {
     let pendingUndo = null;
     let currentFilter = 'all';
     let currentSearchTerm = '';
+    let readingSheet = false;
 
     // ---- State ----
 
@@ -471,6 +476,35 @@ export const initApp = ({ window, storage, Chart }) => {
         reader.readAsText(file);
     };
 
+    // Read a grade sheet PDF, show what was found, and add what the user picks
+    const importSheet = async (file) => {
+        if (readingSheet) return;
+        readingSheet = true;
+        try {
+            showNotification('Reading the grade sheet\u2026');
+            const parsed = parseGradeSheet(await readPdf(file));
+            notification.classList.remove('show');
+            openSheetDialog(window, planImport(parsed, state.semesters), (picked) => {
+                const previous = state.semesters;
+                showSemesters(mergeSemesters(previous, picked.map(
+                    ({ replaceIndex, semester }) => ({ replaceIndex, semester: newSemester(semester) })
+                )));
+                saveAndOfferUndo('Grade sheet imported', () => {
+                    showSemesters(previous);
+                    save();
+                });
+            });
+        } catch (error) {
+            const known = error instanceof GradeSheetError;
+            // The name only: a PDF error could otherwise quote the file's contents
+            if (!known) console.error('Grade sheet error:', error?.name);
+            const reason = known ? error.message : 'That PDF could not be read.';
+            showNotification(`${reason} Your data was not changed.`, false, null, 8000);
+        } finally {
+            readingSheet = false;
+        }
+    };
+
     // ---- Search ----
 
     const clearSearchResults = () => {
@@ -756,6 +790,14 @@ export const initApp = ({ window, storage, Chart }) => {
             importData(e.target.files[0]);
             e.target.value = ''; // so the same file can be chosen again
         }
+    });
+
+    byId('import-sheet-btn').addEventListener('click', () => sheetFile.click());
+    sheetFile.addEventListener('change', (e) => {
+        const [file] = e.target.files;
+        if (!file) return;
+        importSheet(file);
+        e.target.value = ''; // so the same file can be chosen again
     });
 
     byId('search-btn').addEventListener('click', performSearch);
