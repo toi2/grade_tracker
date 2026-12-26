@@ -145,12 +145,19 @@
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
             z-index: 1000;
             opacity: 0;
+            visibility: hidden;
             transform: translateY(-20px);
-            transition: opacity 0.3s, transform 0.3s;
+            transition: opacity 0.3s, transform 0.3s, visibility 0.3s;
         }
         .notification.show {
             opacity: 1;
+            visibility: visible;
             transform: translateY(0);
+        }
+        .notification-undo {
+            margin-left: 12px;
+            text-decoration: underline;
+            font-weight: 700;
         }
         .notification.success {
             background-color: #059669;
@@ -225,12 +232,6 @@
             border-radius: 6px;
             padding: 12px;
             margin-top: 8px;
-        }
-        .search-highlight {
-            background-color: #4f46e5;
-            padding: 2px 0;
-            border-radius: 3px;
-            color: white;
         }
         .search-container {
             background-color: #0a0a0a;
@@ -352,7 +353,11 @@
                 </div>
             </div>
             
-            <div class="mt-3 flex justify-center">
+            <div class="mt-3 flex justify-center gap-2.5">
+                <button id="sort-btn" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 text-sm">
+                    <i class="fas fa-sort text-xs"></i>
+                    <span>Sort by Date</span>
+                </button>
                 <button id="toggle-lock-btn" class="font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 transition-colors duration-300 bg-indigo-600 text-white text-sm">
                     <i class="fas fa-lock lock-indicator text-xs"></i>
                     <span>Unlock Drag</span>
@@ -387,13 +392,14 @@
         </div>
     </div>
 
-    <div id="notification" class="notification"></div>
+    <div id="notification" class="notification" role="status"></div>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const semestersContainer = document.getElementById('semesters-container');
             const addSemesterBtn = document.getElementById('add-semester-btn');
             const toggleLockBtn = document.getElementById('toggle-lock-btn');
+            const sortBtn = document.getElementById('sort-btn');
             const exportBtn = document.getElementById('export-btn');
             const importBtn = document.getElementById('import-btn');
             const importFile = document.getElementById('import-file');
@@ -413,6 +419,8 @@
             let draggedSemester = null;
             let draggedCourse = null;
             let isLocked = true; // Locked by default
+            let isRendering = false; // True while saved data is being drawn, so half-drawn data is never saved
+            let notificationTimer = null;
             let currentFilter = 'all';
             let currentSearchTerm = '';
 
@@ -434,43 +442,48 @@
                 return null;
             };
 
-            // Show notification function
-            const showNotification = (message, isSuccess = true) => {
+            // Show a message. If onUndo is given, the message includes an Undo button.
+            const showNotification = (message, isSuccess = true, onUndo = null) => {
+                clearTimeout(notificationTimer);
                 notification.textContent = message;
-                notification.className = `notification ${isSuccess ? 'success' : 'error'}`;
-                notification.classList.add('show');
-                
-                setTimeout(() => {
+                notification.className = `notification ${isSuccess ? 'success' : 'error'} show`;
+
+                if (onUndo) {
+                    const undoBtn = document.createElement('button');
+                    undoBtn.className = 'notification-undo';
+                    undoBtn.textContent = 'Undo';
+                    undoBtn.addEventListener('click', () => {
+                        notification.classList.remove('show');
+                        onUndo();
+                    }, { once: true });
+                    notification.appendChild(undoBtn);
+                }
+
+                notificationTimer = setTimeout(() => {
                     notification.classList.remove('show');
-                }, 3000);
+                }, onUndo ? 8000 : 3000);
             };
+
+            // Credit-weighted average of the courses that have a grade, or null if none do.
+            // Uses exact values; rounding happens only when the result is displayed.
+            const averageCGPA = (courseCards) => {
+                let totalPoints = 0;
+                let totalCredits = 0;
+                courseCards.forEach(courseCard => {
+                    const credits = parseFloat(courseCard.querySelector('.course-credits').value);
+                    if (courseCard.cgpa != null && credits > 0) {
+                        totalPoints += courseCard.cgpa * credits;
+                        totalCredits += credits;
+                    }
+                });
+                return totalCredits > 0 ? totalPoints / totalCredits : null;
+            };
+
+            const formatCGPA = (cgpa) => cgpa === null ? '\u2013' : cgpa.toFixed(2);
 
             // Update overall CGPA function
             const updateOverallCGPA = () => {
-                let totalWeightedCGPA = 0;
-                let totalCredits = 0;
-                
-                const semesterCards = document.querySelectorAll('[id^="semester-"]');
-                semesterCards.forEach(semesterCard => {
-                    const cgpa = parseFloat(semesterCard.querySelector('.semester-cgpa').textContent);
-                    const courseCards = semesterCard.querySelectorAll('.course-card');
-                    let semesterCredits = 0;
-                    
-                    courseCards.forEach(courseCard => {
-                        const credits = parseFloat(courseCard.querySelector('.course-credits').value);
-                        if (!isNaN(credits)) {
-                            semesterCredits += credits;
-                        }
-                    });
-                    
-                    if (!isNaN(cgpa) && semesterCredits > 0) {
-                        totalWeightedCGPA += cgpa * semesterCredits;
-                        totalCredits += semesterCredits;
-                    }
-                });
-                
-                const overallCGPA = totalCredits > 0 ? (totalWeightedCGPA / totalCredits) : 0;
-                overallCgpaElement.textContent = overallCGPA.toFixed(2);
+                overallCgpaElement.textContent = formatCGPA(averageCGPA(semestersContainer.querySelectorAll('.course-card')));
             };
 
             // Export data function
@@ -494,41 +507,96 @@
                 showNotification('Data exported successfully');
             };
 
+            // Check saved or imported data and return a clean copy. Throws if anything is malformed,
+            // so callers can validate everything before touching the current data.
+            const parseState = (json) => {
+                const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+                const list = (value) => {
+                    if (!Array.isArray(value)) throw new Error('Invalid data format');
+                    return value;
+                };
+                const text = (value, fallback) => {
+                    if (value === undefined || value === null) return fallback;
+                    if (typeof value !== 'string' && typeof value !== 'number') throw new Error('Invalid data format');
+                    return String(value);
+                };
+                const each = (value, convert) => list(value).map(item => {
+                    if (!isObject(item)) throw new Error('Invalid data format');
+                    return convert(item);
+                });
+
+                return each(JSON.parse(json), semester => ({
+                    name: text(semester.name, ''),
+                    courses: each(semester.courses, course => {
+                        const manualCGPA = text(course.manualCGPA, '');
+                        return {
+                            name: text(course.name, ''),
+                            credits: text(course.credits, '3'),
+                            components: each(course.components ?? [], component => ({
+                                name: text(component.name, ''),
+                                score: text(component.score, ''),
+                                outOf: text(component.outOf, ''),
+                                weight: text(component.weight, '')
+                            })),
+                            manualCGPA,
+                            bonusMarks: text(course.bonusMarks, '0'),
+                            // Data saved by older versions has no mode; a manual CGPA meant Quick Add
+                            mode: course.mode === 'quick' || course.mode === 'detailed'
+                                ? course.mode
+                                : (manualCGPA ? 'quick' : 'detailed')
+                        };
+                    })
+                }));
+            };
+
+            // Replace everything on screen with the given (already checked) data
+            const renderState = (state) => {
+                isRendering = true;
+                try {
+                    semestersContainer.innerHTML = '';
+                    semesterCounter = 0;
+                    courseCounter = 0;
+                    state.forEach(semesterData => {
+                        const semesterId = addSemesterCard(semesterData.name);
+                        const coursesContainer = document.getElementById(`courses-${semesterId}`);
+                        semesterData.courses.forEach(course => {
+                            addCourseCard(coursesContainer, course.name, course.credits, course.components, course.manualCGPA, course.bonusMarks, course.mode);
+                        });
+                    });
+                } finally {
+                    isRendering = false;
+                }
+                clearSearchResults();
+                showEmptyState();
+                updateDragState();
+                updateOverallCGPA();
+            };
+
             // Import data function
             const importData = (file) => {
                 const reader = new FileReader();
                 
                 reader.onload = (e) => {
+                    let state;
                     try {
-                        const state = JSON.parse(e.target.result);
-                        
-                        // Validate the imported data structure
-                        if (!Array.isArray(state)) {
-                            throw new Error('Invalid data format');
-                        }
-                        
-                        // Clear current data
-                        semestersContainer.innerHTML = '';
-                        semesterCounter = 0;
-                        courseCounter = 0;
-                        
-                        // Load the imported data
-                        state.forEach(semesterData => {
-                            const semesterId = addSemesterCard(semesterData.name);
-                            const coursesContainer = document.getElementById(`courses-${semesterId}`);
-                            semesterData.courses.forEach(courseData => {
-                                addCourseCard(coursesContainer, courseData.name, courseData.credits, courseData.components, courseData.manualCGPA, courseData.bonusMarks);
-                            });
-                        });
-                        
-                        // Save to localStorage
-                        localStorage.setItem('gradeTrackerState', JSON.stringify(state));
-                        
-                        showNotification('Data imported successfully');
+                        state = parseState(e.target.result);
                     } catch (error) {
                         console.error('Import error:', error);
-                        showNotification('Error importing data: Invalid file format', false);
+                        showNotification('Import failed: this is not a valid grade tracker file. Your data was not changed.', false);
+                        return;
                     }
+
+                    const previous = collectState();
+                    if (previous.length > 0 && !confirm('Importing replaces all semesters currently in the tracker. Continue?')) {
+                        return;
+                    }
+
+                    renderState(state);
+                    saveState();
+                    showNotification('Data imported successfully', true, () => {
+                        renderState(previous);
+                        saveState();
+                    });
                 };
                 
                 reader.onerror = () => {
@@ -538,7 +606,8 @@
                 reader.readAsText(file);
             };
 
-            const saveState = () => {
+            // Read everything on screen into plain data
+            const collectState = () => {
                 const state = [];
                 const semesterCards = document.querySelectorAll('[id^="semester-"]');
                 semesterCards.forEach(semesterCard => {
@@ -555,7 +624,8 @@
                             credits: courseCard.querySelector('.course-credits').value,
                             components: [],
                             manualCGPA: manualCGPAInput ? manualCGPAInput.value : '',
-                            bonusMarks: bonusMarksInput ? bonusMarksInput.value : '0'
+                            bonusMarks: bonusMarksInput ? bonusMarksInput.value : '0',
+                            mode: courseCard.querySelector('.mode-toggle-input').checked ? 'quick' : 'detailed'
                         };
                         const componentRows = courseCard.querySelectorAll('.component-row');
                         componentRows.forEach(row => {
@@ -570,20 +640,25 @@
                     });
                     state.push(semester);
                 });
-                localStorage.setItem('gradeTrackerState', JSON.stringify(state));
+                return state;
+            };
+
+            const saveState = () => {
+                if (isRendering) return;
+                localStorage.setItem('gradeTrackerState', JSON.stringify(collectState()));
             };
             
             const loadState = () => {
                 const savedState = localStorage.getItem('gradeTrackerState');
-                if (savedState) {
-                    const state = JSON.parse(savedState);
-                    state.forEach(semesterData => {
-                        const semesterId = addSemesterCard(semesterData.name);
-                        const coursesContainer = document.getElementById(`courses-${semesterId}`);
-                        semesterData.courses.forEach(courseData => {
-                            addCourseCard(coursesContainer, courseData.name, courseData.credits, courseData.components, courseData.manualCGPA, courseData.bonusMarks || '0');
-                        });
-                    });
+                if (!savedState) return;
+                try {
+                    renderState(parseState(savedState));
+                } catch (error) {
+                    // Keep a copy of the unreadable data, because the next edit will save over it
+                    console.error('Load error:', error);
+                    localStorage.setItem('gradeTrackerState_unreadable', savedState);
+                    renderState([]);
+                    showNotification('Your saved data could not be read. A copy was kept in this browser.', false);
                 }
             };
 
@@ -618,7 +693,7 @@
                 card.innerHTML = `
                     <div class="flex justify-between items-center mb-3 pb-2 semester-header">
                         <div class="flex-grow">
-                            <input type="text" value="${name}" class="semester-name text-xl font-bold text-gray-200 bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent focus:border-indigo-500 transition-all" placeholder="Semester Name">
+                            <input type="text" class="semester-name text-xl font-bold text-gray-200 bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent focus:border-indigo-500 transition-all" placeholder="Semester Name">
                         </div>
                         <div class="text-right">
                             <p class="text-xs text-gray-400">Semester CGPA</p>
@@ -632,6 +707,7 @@
                         <button class="delete-semester-btn btn-danger text-xs font-medium py-1.5 px-3 rounded-md">Delete</button>
                     </div>
                 `;
+                card.querySelector('.semester-name').value = name;
                 semestersContainer.appendChild(card);
                 
                 // Initialize drag and drop for this semester's courses container
@@ -640,12 +716,10 @@
                 
                 updateSemesterCalculations(card);
                 updateDragState();
-                sortSemesters();
-                saveState();
                 return semesterId;
             };
 
-            const addCourseCard = (container, courseName = 'New Course', credits = '3', components = [], manualCGPA = '', bonusMarks = '0') => {
+            const addCourseCard = (container, courseName = 'New Course', credits = '3', components = [], manualCGPA = '', bonusMarks = '0', mode = 'detailed') => {
                 courseCounter++;
                 const card = document.createElement('div');
                 card.className = 'course-card p-3 rounded-lg flex flex-col cursor-default';
@@ -654,14 +728,14 @@
                 card.innerHTML = `
                     <div class="flex justify-between items-start mb-2">
                         <div class="w-full">
-                            <input type="text" value="${courseName}" class="course-name text-lg font-bold text-gray-200 bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent focus:border-indigo-500 transition-all" placeholder="Course Name">
+                            <input type="text" class="course-name text-lg font-bold text-gray-200 bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent focus:border-indigo-500 transition-all" placeholder="Course Name">
                             <div class="flex space-x-2 mt-1 items-center text-gray-400">
                                 <label class="text-xs font-medium">Credits:</label>
-                                <input type="number" value="${credits}" min="0" step="0.5" class="course-credits input-field w-12 text-xs rounded p-1 text-center">
+                                <input type="number" min="0" step="0.5" class="course-credits input-field w-12 text-xs rounded p-1 text-center">
                             </div>
                             <div class="bonus-marks-container">
                                 <label class="bonus-marks-label">Bonus Marks:</label>
-                                <input type="number" value="${bonusMarks}" min="0" step="0.5" class="bonus-marks-input input-field w-12 text-xs rounded p-1 text-center">
+                                <input type="number" min="0" step="0.5" class="bonus-marks-input input-field w-12 text-xs rounded p-1 text-center">
                             </div>
                         </div>
                         <button class="delete-course-btn btn-danger text-xs py-1 px-2 rounded-md">Delete</button>
@@ -703,13 +777,17 @@
                         <div class="quick-add-panel">
                             <div class="flex items-center space-x-2">
                                 <label class="text-xs font-medium">Enter Course CGPA:</label>
-                                <input type="number" step="0.01" min="0" max="4.0" value="${manualCGPA}" class="manual-cgpa-input input-field w-16 text-xs rounded p-1 text-center">
+                                <input type="number" step="0.01" min="0" max="4.0" class="manual-cgpa-input input-field w-16 text-xs rounded p-1 text-center">
                                 <span class="text-xs text-gray-500">/ 4.0</span>
                             </div>
                             <p class="text-xs text-gray-500 mt-1.5">Use this for previous semesters where you already know your course CGPA</p>
                         </div>
                     </div>
                 `;
+                card.querySelector('.course-name').value = courseName;
+                card.querySelector('.course-credits').value = credits;
+                card.querySelector('.bonus-marks-input').value = bonusMarks;
+                card.querySelector('.manual-cgpa-input').value = manualCGPA;
                 container.appendChild(card);
                 
                 // Set up mode toggle
@@ -728,8 +806,7 @@
                     updateCourseCalculations(card);
                 });
                 
-                // Initialize with manual CGPA if provided
-                if (manualCGPA) {
+                if (mode === 'quick') {
                     modeToggle.checked = true;
                     detailedMode.classList.add('hidden');
                     quickAddMode.classList.remove('hidden');
@@ -747,7 +824,7 @@
                 card.chartInstance = chartInstance;
                 
                 updateCourseCalculations(card);
-                saveState();
+                updateDragState();
             };
 
             const addComponentRow = (container, name = '', score = '', outOf = '', weight = '') => {
@@ -758,26 +835,35 @@
                 row.className = 'component-row grid grid-cols-12 gap-1 items-center text-xs';
                 row.innerHTML = `
                     <div class="col-span-5">
-                        <input type="text" placeholder="Name" value="${name}" class="component-name input-field w-full text-xs rounded p-1 bg-[#141414]">
+                        <input type="text" placeholder="Name" class="component-name input-field w-full text-xs rounded p-1 bg-[#141414]">
                     </div>
                     <div class="col-span-2">
-                        <input type="number" placeholder="Score" value="${score}" min="0" class="component-score input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
+                        <input type="number" placeholder="Score" min="0" class="component-score input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
                     </div>
                     <div class="col-span-2">
-                        <input type="number" placeholder="Out Of" value="${outOf}" min="0" class="component-outof input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
+                        <input type="number" placeholder="Out Of" min="0" class="component-outof input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
                     </div>
                     <div class="col-span-2">
-                        <input type="number" placeholder="Wt. %" value="${weight}" min="0" max="100" class="component-weight input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
+                        <input type="number" placeholder="Wt. %" min="0" max="100" class="component-weight input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
                     </div>
                     <div class="col-span-1 text-right">
                         <button class="delete-component-btn btn-danger rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">&ndash;</button>
                     </div>
                 `;
+                row.querySelector('.component-name').value = name;
+                row.querySelector('.component-score').value = score;
+                row.querySelector('.component-outof').value = outOf;
+                row.querySelector('.component-weight').value = weight;
                 container.appendChild(row);
                 saveState();
             };
 
             const initializeChart = (card) => {
+                // The chart is optional: if the library failed to load, everything else still works
+                if (typeof Chart === 'undefined') {
+                    card.querySelector('.chart-container').classList.add('hidden');
+                    return null;
+                }
                 const ctx = card.querySelector('canvas').getContext('2d');
                 return new Chart(ctx, {
                     type: 'doughnut',
@@ -917,41 +1003,11 @@
                 const bonusMarksInput = card.querySelector('.bonus-marks-input');
                 
                 if (modeToggle.checked) {
-                    // Quick Add Mode - use manually entered CGPA
+                    // Quick Add Mode - use the manually entered CGPA exactly as typed
                     const manualCGPA = parseFloat(manualCGPAInput.value);
-                    
-                    if (!isNaN(manualCGPA) && manualCGPA >= 0 && manualCGPA <= 4.0) {
-                        card.querySelector('.grade-display-cgpa').textContent = manualCGPA.toFixed(1);
-                        
-                        // Calculate approximate percentage and letter grade
-                        let approximatePercentage = 50;
-                        if (manualCGPA >= 4.0) approximatePercentage = 95;
-                        else if (manualCGPA >= 3.7) approximatePercentage = 90;
-                        else if (manualCGPA >= 3.3) approximatePercentage = 85;
-                        else if (manualCGPA >= 3.0) approximatePercentage = 80;
-                        else if (manualCGPA >= 2.7) approximatePercentage = 75;
-                        else if (manualCGPA >= 2.3) approximatePercentage = 70;
-                        else if (manualCGPA >= 2.0) approximatePercentage = 65;
-                        else if (manualCGPA >= 1.7) approximatePercentage = 62;
-                        else if (manualCGPA >= 1.3) approximatePercentage = 57;
-                        else if (manualCGPA >= 1.0) approximatePercentage = 53;
-                        else if (manualCGPA >= 0.7) approximatePercentage = 50;
-                        else approximatePercentage = 0;
-                        
-                        card.querySelector('.grade-display').textContent = `${approximatePercentage}%`;
-                        card.querySelector('.grade-display-letter').textContent = getCourseLetterGrade(approximatePercentage);
-                    } else {
-                        card.querySelector('.grade-display').textContent = `0.00%`;
-                        card.querySelector('.grade-display-letter').textContent = 'N/A';
-                        card.querySelector('.grade-display-cgpa').textContent = '0.0';
-                    }
-                    
-                    card.querySelector('.weight-total span').textContent = '100%';
-                    card.querySelector('.weight-total span').classList.remove('weight-warning', 'weight-success');
-                    card.querySelector('.weight-total span').classList.add('weight-success');
-                    
-                    // Update chart to show 100% for manual entry
-                    updateChart(card.chartInstance, {'Manual Entry': 100});
+                    const isValid = manualCGPA >= 0 && manualCGPA <= 4;
+                    card.cgpa = isValid ? manualCGPA : null;
+                    manualCGPAInput.classList.toggle('weight-warning', !isValid);
                 } else {
                     // Detailed Mode - calculate from components
                     const rows = card.querySelectorAll('.component-row');
@@ -986,13 +1042,19 @@
                     });
 
                     const bonusMarks = parseFloat(bonusMarksInput.value) || 0;
-                    const finalGrade = totalWeightWithScore > 0 ? (totalWeightedScore / totalWeightWithScore) * 100 + bonusMarks : 0;
-                    const finalCGPA = getCourseCGPA(finalGrade);
-                    const finalLetterGrade = getCourseLetterGrade(finalGrade);
-
-                    card.querySelector('.grade-display').textContent = `${finalGrade.toFixed(2)}%`;
-                    card.querySelector('.grade-display-letter').textContent = finalLetterGrade;
-                    card.querySelector('.grade-display-cgpa').textContent = finalCGPA.toFixed(1);
+                    if (totalWeightWithScore > 0) {
+                        const finalGrade = (totalWeightedScore / totalWeightWithScore) * 100 + bonusMarks;
+                        card.cgpa = getCourseCGPA(finalGrade);
+                        card.querySelector('.grade-display').textContent = `${finalGrade.toFixed(2)}%`;
+                        card.querySelector('.grade-display-letter').textContent = getCourseLetterGrade(finalGrade);
+                        card.querySelector('.grade-display-cgpa').textContent = card.cgpa.toFixed(1);
+                    } else {
+                        // No marks yet: leave this course out of the CGPA instead of counting it as 0
+                        card.cgpa = null;
+                        card.querySelector('.grade-display').textContent = 'No marks yet';
+                        card.querySelector('.grade-display-letter').textContent = '';
+                        card.querySelector('.grade-display-cgpa').textContent = '\u2013';
+                    }
 
                     const weightTotalEl = card.querySelector('.weight-total span');
                     weightTotalEl.textContent = `${totalWeight}%`;
@@ -1011,26 +1073,13 @@
             };
 
             const updateSemesterCalculations = (semesterCard) => {
-                let totalWeightedCGPA = 0;
-                let totalCredits = 0;
-                const courseCards = semesterCard.querySelectorAll('.course-card');
-
-                courseCards.forEach(courseCard => {
-                    const cgpa = parseFloat(courseCard.querySelector('.grade-display-cgpa').textContent);
-                    const credits = parseFloat(courseCard.querySelector('.course-credits').value);
-                    if (!isNaN(cgpa) && !isNaN(credits)) {
-                        totalWeightedCGPA += cgpa * credits;
-                        totalCredits += credits;
-                    }
-                });
-                const semesterCGPA = totalCredits > 0 ? (totalWeightedCGPA / totalCredits) : 0;
-                semesterCard.querySelector('.semester-cgpa').textContent = semesterCGPA.toFixed(2);
-                
+                semesterCard.querySelector('.semester-cgpa').textContent = formatCGPA(averageCGPA(semesterCard.querySelectorAll('.course-card')));
                 updateOverallCGPA();
                 saveState();
             };
 
             const updateChart = (chart, data) => {
+                if (!chart) return;
                 const labels = Object.keys(data);
                 const values = Object.values(data);
                 chart.data.labels = labels;
@@ -1066,14 +1115,7 @@
             };
 
             const sortSemesters = () => {
-                const focusedElement = document.activeElement;
-                let focusedSemesterId = null;
-
-                if (focusedElement && focusedElement.classList.contains('semester-name')) {
-                    focusedSemesterId = focusedElement.closest('[id^="semester-"]').id;
-                }
-
-                const semesters = Array.from(semestersContainer.children);
+                const semesters = Array.from(semestersContainer.querySelectorAll('[id^="semester-"]'));
                 semesters.sort((a, b) => {
                     const aName = a.querySelector('.semester-name').value;
                     const bName = b.querySelector('.semester-name').value;
@@ -1092,12 +1134,6 @@
                 });
                 semesters.forEach(semester => semestersContainer.appendChild(semester));
 
-                if (focusedSemesterId) {
-                    const newFocusedElement = document.getElementById(focusedSemesterId)?.querySelector('.semester-name');
-                    if (newFocusedElement) {
-                        newFocusedElement.focus();
-                    }
-                }
                 saveState();
             };
 
@@ -1182,6 +1218,7 @@
                         course.classList.remove('course-drag-over');
                     });
                     
+                    const sourceSemester = draggedCourse.closest('[id^="semester-"]');
                     if (afterElement) {
                         container.insertBefore(draggedCourse, afterElement);
                     } else {
@@ -1190,7 +1227,8 @@
                     
                     draggedCourse.style.opacity = '';
                     draggedCourse = null;
-                    saveState();
+                    updateSemesterCalculations(sourceSemester);
+                    updateSemesterCalculations(container.closest('[id^="semester-"]'));
                 });
 
                 container.addEventListener('dragend', () => {
@@ -1238,66 +1276,26 @@
                     const semesterName = semesterCard.querySelector('.semester-name').value.toLowerCase();
                     const semesterMatch = semesterName.includes(searchTermValue) && (currentFilter === 'all' || currentFilter === 'semester');
                     
-                    // Search through courses in this semester
-                    const courseCards = semesterCard.querySelectorAll('.course-card');
+                    // A matching semester shows all of its courses; otherwise only matching courses show
                     let hasCourseMatch = false;
-                    
-                    courseCards.forEach(courseCard => {
+                    semesterCard.querySelectorAll('.course-card').forEach(courseCard => {
                         const courseName = courseCard.querySelector('.course-name').value.toLowerCase();
                         const courseMatch = courseName.includes(searchTermValue) && (currentFilter === 'all' || currentFilter === 'course');
-                        
+                        courseCard.classList.toggle('hidden', !courseMatch && !semesterMatch);
                         if (courseMatch) {
-                            courseCard.classList.remove('hidden');
-                            highlightText(courseCard.querySelector('.course-name'), searchTermValue);
                             resultCount++;
                             hasCourseMatch = true;
-                        } else {
-                            courseCard.classList.add('hidden');
-                            removeHighlight(courseCard.querySelector('.course-name'));
                         }
                     });
-                    
-                    if (semesterMatch || hasCourseMatch) {
-                        semesterCard.classList.remove('hidden');
-                        if (semesterMatch) {
-                            highlightText(semesterCard.querySelector('.semester-name'), searchTermValue);
-                            resultCount++;
-                        } else {
-                            removeHighlight(semesterCard.querySelector('.semester-name'));
-                        }
-                    } else {
-                        semesterCard.classList.add('hidden');
-                        removeHighlight(semesterCard.querySelector('.semester-name'));
-                    }
+
+                    if (semesterMatch) resultCount++;
+                    semesterCard.classList.toggle('hidden', !semesterMatch && !hasCourseMatch);
                 });
                 
                 // Update search results info
                 searchResultsInfo.classList.remove('hidden');
                 resultsCount.textContent = resultCount;
                 searchTerm.textContent = searchTermValue;
-            };
-
-            const highlightText = (element, searchTerm) => {
-                const text = element.value;
-                if (!text) return;
-                
-                const regex = new RegExp(`(${searchTerm})`, 'gi');
-                const highlightedText = text.replace(regex, '<span class="search-highlight">$1</span>');
-                
-                // Create a temporary element to display the highlighted text
-                const tempElement = document.createElement('div');
-                tempElement.innerHTML = `<span>${highlightedText}</span>`;
-                
-                // Store the original value and replace with highlighted version
-                element.dataset.originalValue = text;
-                element.value = tempElement.textContent;
-            };
-
-            const removeHighlight = (element) => {
-                if (element.dataset.originalValue) {
-                    element.value = element.dataset.originalValue;
-                    delete element.dataset.originalValue;
-                }
             };
 
             const clearSearchResults = () => {
@@ -1308,12 +1306,10 @@
                 const semesterCards = document.querySelectorAll('[id^="semester-"]');
                 semesterCards.forEach(semesterCard => {
                     semesterCard.classList.remove('hidden');
-                    removeHighlight(semesterCard.querySelector('.semester-name'));
                     
                     const courseCards = semesterCard.querySelectorAll('.course-card');
                     courseCards.forEach(courseCard => {
                         courseCard.classList.remove('hidden');
-                        removeHighlight(courseCard.querySelector('.course-name'));
                     });
                 });
                 
@@ -1323,6 +1319,8 @@
 
             // Event listeners
             addSemesterBtn.addEventListener('click', () => addSemesterCard());
+
+            sortBtn.addEventListener('click', sortSemesters);
 
             toggleLockBtn.addEventListener('click', () => {
                 isLocked = !isLocked;
@@ -1368,13 +1366,28 @@
                 });
             });
             
+            // Remove an element and offer to put it back exactly where it was
+            const removeWithUndo = (element, label, afterChange) => {
+                const parent = element.parentNode;
+                const next = element.nextElementSibling;
+                element.remove();
+                afterChange();
+                showNotification(`Deleted ${label}`, true, () => {
+                    removeEmptyState();
+                    parent.insertBefore(element, next && next.parentNode === parent ? next : null);
+                    updateDragState();
+                    afterChange();
+                });
+            };
+
             semestersContainer.addEventListener('click', (e) => {
                 if (e.target.classList.contains('delete-semester-btn')) {
                     const semesterCard = e.target.closest('[id^="semester-"]');
-                    semesterCard.remove();
-                    saveState();
-                    showEmptyState();
-                    updateOverallCGPA();
+                    removeWithUndo(semesterCard, semesterCard.querySelector('.semester-name').value || 'semester', () => {
+                        showEmptyState();
+                        updateOverallCGPA();
+                        saveState();
+                    });
                 } else if (e.target.classList.contains('add-course-btn')) {
                     const semesterCard = e.target.closest('[id^="semester-"]');
                     const coursesContainer = semesterCard.querySelector('[id^="courses-"]');
@@ -1382,16 +1395,14 @@
                 } else if (e.target.classList.contains('delete-course-btn')) {
                     const courseCard = e.target.closest('.course-card');
                     const semesterCard = courseCard.closest('[id^="semester-"]');
-                    courseCard.remove();
-                    updateSemesterCalculations(semesterCard);
+                    removeWithUndo(courseCard, courseCard.querySelector('.course-name').value || 'course', () => updateSemesterCalculations(semesterCard));
                 } else if (e.target.classList.contains('add-component-btn')) {
                     const componentList = e.target.previousElementSibling;
                     addComponentRow(componentList);
                 } else if (e.target.classList.contains('delete-component-btn')) {
                     const componentRow = e.target.closest('.component-row');
                     const courseCard = componentRow.closest('.course-card');
-                    componentRow.remove();
-                    updateCourseCalculations(courseCard);
+                    removeWithUndo(componentRow, componentRow.querySelector('.component-name').value || 'component', () => updateCourseCalculations(courseCard));
                 }
             });
 
@@ -1399,8 +1410,6 @@
                 const courseCard = e.target.closest('.course-card');
                 if(courseCard) {
                     updateCourseCalculations(courseCard);
-                } else if (e.target.classList.contains('semester-name')) {
-                    sortSemesters();
                 }
                 saveState();
             });
@@ -1411,6 +1420,8 @@
                     e.preventDefault();
                     return;
                 }
+                // Dragging a course must not also drag the semester it sits in
+                if (e.target.closest('.course-card')) return;
                 draggedSemester = e.target.closest('[id^="semester-"]');
                 if (draggedSemester) {
                     e.dataTransfer.effectAllowed = 'move';
