@@ -94,7 +94,8 @@ export const averageCGPA = (courses) => {
 
 export const formatCGPA = (cgpa) => cgpa === null ? '\u2013' : cgpa.toFixed(2);
 
-const semesterSortValue = (name) => {
+// { year, term } as read from a semester name; year is null and term 0 when not found
+export const semesterSortValue = (name) => {
     const lower = name.toLowerCase();
     // The first word that is a 4-digit or 2-digit year
     const word = lower.split(' ').find(part => /^(\d{4}|\d{2})$/.test(part));
