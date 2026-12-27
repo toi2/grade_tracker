@@ -13,6 +13,7 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 - Works out each course grade from your quizzes, assignments, midterm and final.
 - Shows your semester CGPA and overall CGPA live.
 - Fills in past semesters from a BRAC University grade sheet PDF.
+- Can fetch that PDF from Connect for you, with an optional browser add-on.
 - Lets you undo deletes and imports for 8 seconds.
 - Saves everything in your own browser.
 
@@ -27,6 +28,15 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 3. Check the preview. You can untick courses or correct names, credits and grade points.
 4. Look at the line at the bottom. It tells you whether the CGPA matches the one on your sheet.
 5. Click **Add to tracker**.
+
+**With Sync from Connect (optional add-on):**
+
+1. Install the add-on, following [extension/README.md](extension/README.md). It is not in any browser's add-on store.
+2. Click **Sync from Connect**. Connect opens in a new tab.
+3. Sign in there if asked, then open your grade sheet.
+4. You are brought back to the tracker with the same preview as above. Nothing is added until you click **Add to tracker**.
+
+Without the add-on, **Import Grade Sheet** works as described above.
 
 **By hand:**
 
@@ -91,6 +101,7 @@ If a grade sheet shows a retaken course, only the latest attempt is ticked. You 
 - Your grades and grade sheet are never uploaded. The PDF is read inside your browser.
 - Your name and student ID on the grade sheet are not saved.
 - There are no accounts, ads or tracking.
+- The optional add-on never sees your password. It only passes your grade sheet PDF from the Connect tab to the tracker tab. [Details](extension/README.md#privacy).
 
 ## Good to know
 
@@ -107,6 +118,7 @@ npm ci              # install the development tools
 npm start           # open http://localhost:8000 (needs Python 3)
 npm test            # run the tests
 npm run build:css   # rebuild the CSS after changing Tailwind classes
+npm run build:extension   # build the browser add-on into dist/
 ```
 
 | File | What it does |
@@ -116,6 +128,9 @@ npm run build:css   # rebuild the CSS after changing Tailwind classes
 | `js/gradesheet.js` | Reads semesters and courses from grade sheet text |
 | `js/pdf-read.js` | Gets the text out of a PDF |
 | `js/sheet-dialog.js` | The import preview |
+| `js/connect-sync.js` | The Sync from Connect button |
+| `extension/` | The optional browser add-on |
+| `scripts/build-extension.mjs` | Builds the add-on |
 | `js/ui.js` | The page and its buttons |
 
 Opening `index.html` by double-clicking does not work; use `npm start`.
