@@ -75,6 +75,53 @@
             </div>
         </header>
 
+        <section id="insights" class="insights hidden" aria-label="Planner and trend">
+            <details class="insight-card" open>
+                <summary>CGPA planner</summary>
+                <div class="planner-fields">
+                    <label class="planner-field" for="planner-goal">Goal CGPA
+                        <input type="number" id="planner-goal" class="input-field" min="0" max="4" step="0.01" inputmode="decimal">
+                    </label>
+                    <label class="planner-field" for="planner-credits">Credits still to take
+                        <input type="number" id="planner-credits" class="input-field" min="0" step="0.5" inputmode="decimal" aria-describedby="planner-hint">
+                    </label>
+                </div>
+                <p id="planner-result" class="planner-result" aria-live="polite"></p>
+                <p id="planner-basis" class="insight-note"></p>
+                <p id="planner-hint" class="insight-note">Credits still to take should not include courses that already have marks in the tracker.</p>
+            </details>
+
+            <details class="insight-card" open>
+                <summary>CGPA trend</summary>
+                <p id="trend-counted" class="insight-note"></p>
+                <p id="trend-note" class="insight-note"></p>
+                <div id="trend-figure" class="hidden">
+                    <ul class="trend-legend">
+                        <li><svg width="28" height="12" aria-hidden="true"><path d="M0 6H28" stroke="#818cf8" stroke-width="2"/><circle cx="14" cy="6" r="4" fill="#818cf8"/></svg>Overall CGPA</li>
+                        <li><svg width="28" height="12" aria-hidden="true"><path d="M0 6H28" stroke="#d97706" stroke-width="2" stroke-dasharray="6 4"/><path d="M14 1l5 5-5 5-5-5z" fill="#d97706"/></svg>Semester GPA</li>
+                    </ul>
+                    <div class="trend-chart">
+                        <canvas id="trend-canvas" role="img" aria-label="Line chart of semester GPA and overall CGPA by semester. The same numbers are in the table below."></canvas>
+                    </div>
+                </div>
+                <details id="trend-table" class="trend-table hidden">
+                    <summary>Show as a table</summary>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Semester</th>
+                                <th scope="col">GPA</th>
+                                <th scope="col">Credits</th>
+                                <th scope="col">CGPA</th>
+                                <th scope="col">Total credits</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trend-rows"></tbody>
+                    </table>
+                </details>
+            </details>
+        </section>
+
         <main id="semesters-container" class="space-y-6 mb-6">
             <div class="empty-state rounded-lg">
                 <i class="fas fa-book-open text-3xl text-gray-700 mb-3"></i>
