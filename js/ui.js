@@ -10,6 +10,7 @@ import { GradeSheetError, mergeSemesters, parseGradeSheet, planImport } from './
 import { readPdfItems } from './pdf-read.js';
 import { openSheetDialog } from './sheet-dialog.js';
 import { initConnectSync } from './connect-sync.js';
+import { initInsights } from './insights.js';
 
 const CHART_COLORS = [
     'rgba(79, 70, 229, 0.7)', 'rgba(96, 165, 250, 0.7)', 'rgba(52, 211, 153, 0.7)',
@@ -190,6 +191,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     const lockIndicator = document.querySelector('.lock-indicator');
 
     const store = createStore(storage);
+    const updateInsights = initInsights({ window, storage, Chart });
     const state = { semesters: [] };
     const elements = new Map(); // state id -> element
     let nextId = 0;
@@ -283,6 +285,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             elements.get(semester.id).querySelector('.semester-cgpa').textContent = formatCGPA(averageCGPA(semester.courses));
         });
         byId('overall-cgpa').textContent = formatCGPA(averageCGPA(allCourses()));
+        updateInsights(state.semesters);
     };
 
     const refreshTarget = (course) => {
