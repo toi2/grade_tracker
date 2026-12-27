@@ -12,6 +12,7 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 
 - Works out each course grade from your quizzes, assignments, midterm and final.
 - Shows your semester CGPA and overall CGPA live.
+- Plans the average you need for a goal CGPA, and charts your CGPA over the semesters.
 - Fills in past semesters from a BRAC University grade sheet PDF.
 - Can fetch that PDF from Connect for you, with an optional browser add-on.
 - Lets you undo deletes and imports for 8 seconds.
@@ -68,7 +69,26 @@ Each course on **Detailed** has a **Target grade** box. It starts at A-.
 - If your weights add up to less than 100%, the rest is counted as work you have not added yet.
 - Your choice is not saved. It goes back to A- when you reload the page.
 
-### 4. Keep a backup
+### 4. Plan for a goal CGPA
+
+The **CGPA planner** appears above your semesters once you have added one.
+
+1. Type your **Goal CGPA**, such as `3.80`.
+2. Type the **Credits still to take**. Do not include courses that already have marks in the tracker.
+3. Read the line under them, such as `You need an average of 3.92 over your next 60 credits to reach 3.80.`
+
+- It uses your overall CGPA, including estimates for courses still in progress.
+- The two boxes are remembered in your browser. They are not part of your backup file.
+
+### 5. See your CGPA trend
+
+The **CGPA trend** box shows your semester GPA (dashed line) and overall CGPA (solid line), oldest semester first.
+
+- The chart appears once 2 semesters have graded courses.
+- Semesters are ordered by the year and season in their names, such as `Spring 2026`. Names without a year go last.
+- Point at or tap the chart for the figures, or open **Show as a table**.
+
+### 6. Keep a backup
 
 Your grades are saved only in the browser you use. Clearing the browser's data deletes them.
 
@@ -136,6 +156,8 @@ npm run build:extension   # build the browser add-on into dist/
 | File | What it does |
 |---|---|
 | `js/grades.js` | Grade and CGPA maths |
+| `js/planner.js` | Planner and trend maths |
+| `js/insights.js` | The planner and trend boxes |
 | `js/store.js` | Saving, loading, import and export |
 | `js/gradesheet.js` | Reads semesters and courses from grade sheet text |
 | `js/pdf-read.js` | Gets the text out of a PDF |
