@@ -43,7 +43,7 @@ export const manifest = (browser, config) => {
             ? 'Grade Tracker Sync for BRACU (unofficial)'
             : 'Grade Tracker Sync for BRACU Connect (unofficial)',
         short_name: 'Grade Sync',
-        version: '0.1.0',
+        version: '1.0.0',
         description: 'Sends your Connect grade sheet to the Grade Tracker when you ask. Not a BRAC University product.',
         icons,
         permissions: ['storage'],
