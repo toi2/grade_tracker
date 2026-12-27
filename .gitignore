@@ -1,0 +1,3 @@
+node_modules/
+# Browser recordings contain logins and grades: never commit them
+*.har
