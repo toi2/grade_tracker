@@ -353,3 +353,81 @@ test('every class the scripts use is in the built CSS', () => {
         assert.ok(css.includes(name), name);
     }
 });
+
+// ---- Target grade ----
+
+const choose = (a, select, value) => {
+    select.value = value;
+    for (const type of ['input', 'change']) select.dispatchEvent(new a.w.Event(type, { bubbles: true }));
+};
+const part = (name, score, outOf, weight) => ({ name, score, outOf, weight });
+
+test('target grade: default, labelled, updates live without losing focus or saving', async () => {
+    const a = await boot([S('s', C('A', { components: [part('Midterm', '85', '100', '60'), part('Final', '', '40', '40')] }))]);
+    const select = a.q('.target-grade'), result = a.q('.target-result');
+    assert.equal(select.value, 'A-');
+    assert.equal(select.options.length, 12);
+    assert.equal(a.q(`label[for="${select.id}"]`).textContent, 'Target grade');
+    assert.equal(result.getAttribute('aria-live'), 'polite');
+    assert.equal(result.textContent, 'You need 83.8% on the remaining 40% (33.5 out of 40 on Final) to get an A-.');
+
+    const before = a.raw();
+    choose(a, select, 'B');
+    assert.equal(result.textContent, 'You need 58.8% on the remaining 40% (23.5 out of 40 on Final) to get a B.');
+    assert.equal(a.raw(), before);
+
+    const score = a.q('.component-score');
+    score.focus();
+    a.set(score, '90');
+    assert.equal(a.w.document.activeElement, score);
+    assert.equal(a.q('.component-score'), score);
+    assert.equal(result.textContent, 'You need 51.3% on the remaining 40% (20.5 out of 40 on Final) to get a B.');
+    assert.equal(select.value, 'B');
+    assert.ok(!a.raw().includes('target'));
+    assert.deepEqual(a.errs, []);
+});
+
+test('target grade: every kind of sentence, and names as plain text', async () => {
+    const one = (score, weight = '100') => part('', score, '100', weight);
+    const course = (name, ...components) => C(name, { components });
+    const a = await boot([S('s',
+        course('secured', one('100', '90'), part('', '', '', '10')),
+        course('impossible', one('50', '60')),
+        course('met', one('90')),
+        course('short', one('70')),
+        course('over', one('1', '80'), one('', '30')),
+        course('negative', one('1', '-5')),
+        course('empty'),
+        course('html', part('<img src=x>', '', '10', '100'))
+    )]);
+    assert.deepEqual(texts(a, '.target-result'), [
+        'You have already secured an A-: even 0% on the remaining 10% is enough.',
+        "An A- is not possible: you would need 136.3% on the remaining 40% (which you haven't added yet).",
+        'All marks are in: your 90.00% is enough for an A-.',
+        'All marks are in: your 70.00% is not enough for an A-.',
+        'Your weights add up to 110%. Fix the weights so they total 100% or less to see what you need.',
+        'A weight is below 0. Fix the weights so they total 100% or less to see what you need.',
+        "You need 84.5% on the remaining 100% (which you haven't added yet) to get an A-.",
+        'You need 84.5% on the remaining 100% (8.5 out of 10 on <img src=x>) to get an A-.'
+    ]);
+    assert.equal(a.q('.target-result img'), null);
+});
+
+test('target grade: partly added weight, hidden in Quick Add, kept across edits but not reloads', async () => {
+    const a = await boot([S('s', C('A', { components: [part('Midterm', '80', '100', '60'), part('Quiz', '', '10', '15')] }))]);
+    assert.equal(a.q('.target-result').textContent,
+        "You need 91.3% on the remaining 40% (including 25% you haven't added yet) to get an A-.");
+    choose(a, a.q('.target-grade'), 'C');
+    const toggle = quick => {
+        const mode = a.q('.mode-toggle-input');
+        mode.checked = quick;
+        mode.dispatchEvent(new a.w.Event('change', { bubbles: true }));
+    };
+    toggle(true);
+    assert.ok(a.q('.target-row').closest('.hidden'));
+    toggle(false);
+    a.q('.add-component-btn').click();
+    assert.equal(a.q('.target-grade').value, 'C');
+    const b = await boot(a.raw());
+    assert.equal(b.q('.target-grade').value, 'A-');
+});

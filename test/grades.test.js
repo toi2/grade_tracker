@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    averageCGPA, compareSemesters, courseResult, formatCGPA, gradeFor, GRADE_SCALE, toNumber, weightSummary
+    averageCGPA, compareSemesters, courseResult, formatCGPA, gradeFor, GRADE_SCALE, targetNeed, toNumber, weightSummary
 } from '../js/grades.js';
 
 // [cut-off, letter, points, letter below, points below]
@@ -100,4 +100,110 @@ test('semester sort: newest first, unnamed years last and in place', () => {
         names.map(name => ({ name })).sort(compareSemesters).map(s => s.name),
         ['Fall 2025', 'Summer 2025', 'Spring 2025', 'fall 24', 'Extra', 'Misc']
     );
+});
+
+// ---- Target grade ----
+
+const part = (score, outOf, weight, name = '') => ({ name, score, outOf, weight });
+const need = (components, target = 'A-', o = {}) => targetNeed(course({ components, ...o }), target);
+
+test('target: need, marks and the round-up allowance', () => {
+    const a = need([part('85', '100', '60'), part('', '40', '40', 'Final')]);
+    assert.equal(a.status, 'needed');
+    assert.equal(a.need, 83.8); // 84.5 overall needs exactly 83.75
+    assert.deepEqual(a.marks, { score: 33.5, outOf: 40, name: 'Final' });
+    assert.deepEqual([a.remaining, a.missing], [40, 0]);
+});
+
+test('target: an exact answer is not rounded up a step', () => {
+    assert.equal(need([part('79', '100', '50'), part('', '10', '50')], 'B+').need, 80);
+    assert.equal(need([], 'A+').need, 97); // no round-up for A+
+    assert.equal(need([], 'A').need, 89.5);
+});
+
+test('target: no marks yet, and weight not entered', () => {
+    const none = need([part('', '', '')]);
+    assert.deepEqual([none.status, none.need, none.remaining, none.missing, none.marks], ['needed', 84.5, 100, 100, null]);
+    const some = need([part('90', '100', '60'), part('', '40', '15')]);
+    assert.deepEqual([some.remaining, some.missing, some.marks], [40, 25, null]);
+});
+
+test('target: marks only for a single entered component with a usable Out Of', () => {
+    const done = part('50', '100', '50');
+    assert.equal(need([done, part('', '', '50')], 'C').marks, null);
+    assert.equal(need([done, part('', '20', '25'), part('', '20', '25')], 'C').marks, null);
+    assert.equal(need([done, part('7', '', '50')], 'C').marks, null);
+    assert.deepEqual(need([part('100', '100', '50'), part('', '7.25', '50')], 'A+').marks, { score: 6.9, outOf: 7.25, name: '' });
+});
+
+test('target: secured, impossible, bonus marks', () => {
+    assert.equal(need([part('100', '100', '90'), part('', '10', '10')]).status, 'secured');
+    const no = need([part('50', '100', '60'), part('', '40', '40')]);
+    assert.deepEqual([no.status, no.need, no.marks], ['impossible', 136.3, null]);
+    assert.equal(need([part('', '10', '100')], 'A+', { bonusMarks: '-1' }).need, 98);
+    assert.equal(need([], 'A-', { bonusMarks: '5' }).need, 79.5);
+    assert.equal(need([], 'D-', { bonusMarks: '60' }).status, 'secured');
+});
+
+test('target: nothing left, and weights that cannot be answered', () => {
+    const full = score => need([part(score, '100', '100')]);
+    assert.deepEqual(full('84.5'), { status: 'final', percent: 84.5, met: true });
+    assert.equal(full('84.4').met, false);
+    assert.equal(need([part('1', '1', '80'), part('', '', '30')]).status, 'weights');
+    assert.equal(need([part('1', '1', '-5')]).status, 'weights');
+    assert.equal(need([part('1', '1', '33.3'), part('1', '1', '33.3'), part('1', '1', '33.4')]).status, 'final');
+});
+
+test('a mark exactly on a cut-off is not lost to floating point', () => {
+    assert.equal(courseResult(course({ components: [component('56.5')] })).letter, 'C-');
+    assert.equal(need([], 'C-').need, 56.5);
+    assert.equal(need([part('56.5', '100', '100')], 'C-').met, true);
+    // Every cut-off, typed as the only mark, both as a percentage and as the answer
+    for (const [cut, letter, , roundsUp] of GRADE_SCALE) {
+        const at = roundsUp ? cut - 0.5 : cut;
+        assert.equal(courseResult(course({ components: [component(String(at))] })).letter, letter);
+        assert.equal(need([], letter).need, at);
+    }
+});
+
+test('target: the shown need gives the grade, and less than the exact need does not', () => {
+    let seed = 7;
+    const random = n => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    const counts = { needed: 0, marks: 0 };
+    for (let run = 0; run < 20000; run++) {
+        const components = [];
+        let left = 100;
+        for (let i = random(5); i > 0 && left > 0; i--) {
+            const weight = Math.min(left, (1 + random(600)) / 10);
+            left = Math.round((left - weight) * 10) / 10;
+            const outOf = [5, 10, 15, 30, 40, 100, 7.5][random(7)];
+            const marked = random(3) > 0;
+            components.push(part(marked ? String(random(outOf * 2 + 1) / 2) : '', String(outOf), String(weight)));
+        }
+        const bonusMarks = String(random(4) ? 0 : random(11) / 2);
+        const [, target] = GRADE_SCALE[random(GRADE_SCALE.length)];
+        const subject = course({ components, bonusMarks });
+        const answer = targetNeed(subject, target);
+        if (answer.status !== 'needed') continue;
+        counts.needed++;
+
+        const meets = percentOf => {
+            // Marks as they would be typed, without floating point tails
+            const typed = c => String(Number(percentOf(c).toFixed(10)));
+            const filled = components.map(c => c.score === '' ? { ...c, score: typed(c) } : c);
+            if (answer.missing) filled.push(part(String(percentOf({ outOf: '100' })), '100', String(answer.missing)));
+            const { letter } = courseResult({ ...subject, components: filled });
+            const rank = GRADE_SCALE.findIndex(row => row[1] === letter);
+            return rank !== -1 && rank <= GRADE_SCALE.findIndex(row => row[1] === target);
+        };
+        const label = JSON.stringify({ components, bonusMarks, target, answer });
+        assert.ok(meets(c => answer.need * Number(c.outOf) / 100), label);
+        assert.ok(answer.need - answer.exact < 0.1 + 1e-6, label);
+        if (answer.exact > 0.2) assert.ok(!meets(c => (answer.exact - 0.2) * Number(c.outOf) / 100), label);
+        if (answer.marks) {
+            counts.marks++;
+            assert.ok(meets(() => answer.marks.score), label);
+        }
+    }
+    assert.ok(counts.needed > 3000 && counts.marks > 300, JSON.stringify(counts));
 });
