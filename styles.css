@@ -489,3 +489,29 @@ input:checked + .slider:before {
     opacity: 0.5;
     cursor: not-allowed;
 }
+/* Sync from Connect help, on top of the preview's dialog styles */
+.help-dialog {
+    width: min(440px, calc(100vw - 16px));
+    font-size: 14px;
+}
+.help-heading {
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+.help-steps {
+    list-style: decimal;
+    padding-left: 20px;
+}
+.help-dialog a {
+    color: #a5b4fc;
+    text-decoration: underline;
+}
+.help-action {
+    justify-content: flex-start;
+    margin-top: 10px;
+}
+.help-addon {
+    border-top: 1px solid #2d2d2d;
+    margin: 16px 0;
+    padding-top: 12px;
+}

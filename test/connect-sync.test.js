@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { initApp } from '../js/ui.js';
+import { ADDON_INSTALL_URL } from '../js/connect-help.js';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const wait = (ms = 10) => new Promise(r => setTimeout(r, ms));
@@ -15,7 +16,10 @@ const SHEET = ['GRADE SHEET', 'SEMESTER: SPRING 2031', 'XYZ101 INTRODUCTION TO E
 function boot() {
     const w = new JSDOM(html, { url: 'https://x.test/', virtualConsole: new VirtualConsole() }).window;
     w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    w.HTMLDialogElement.prototype.close = function () { this.open = false; };
+    w.HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+        this.dispatchEvent(new w.Event('close'));
+    };
     const files = [];
     const started = [];
     w.addEventListener('message', e => { if (e.data.from === 'page') started.push(e.data); });
@@ -26,18 +30,90 @@ function boot() {
     return {
         w, files, started, reply,
         q: s => w.document.querySelector(s),
+        qa: s => [...w.document.querySelectorAll(s)],
         click: () => w.document.querySelector('#connect-sync-btn').click()
     };
 }
 
-test('without the add-on the button explains what is needed', async () => {
+// Clicks with nothing answering and waits for the help to open
+async function unanswered() {
     const a = boot();
     a.click();
     await wait(1700);
+    return a;
+}
+
+test('without the add-on the button explains what is needed', async () => {
+    const a = await unanswered();
     assert.equal(a.started.length, 1);
-    const text = a.q('.notification.error.show').textContent;
-    assert.match(text, /add-on, which was not found/);
-    assert.match(text, /Import Grade Sheet works without it/);
+    const dialog = a.q('dialog.help-dialog');
+    assert.ok(dialog.open);
+    assert.equal(a.w.document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'Get your grades from Connect');
+    assert.match(dialog.textContent, /Without installing anything/);
+    assert.deepEqual(a.qa('.help-steps li').map(x => x.textContent),
+        ['Open Connect and sign in.', 'Download your grade sheet PDF.', 'Come back here and choose the PDF.']);
+    assert.match(dialog.textContent, /optional add-on for computers saves you the download step\. Reload this page after installing it\./);
+    assert.match(dialog.textContent, /read on this device and never uploaded/);
+    assert.equal(a.w.document.activeElement, a.q('.help-import'));
+    assert.ok(!a.q('#notification').classList.contains('show'));
+});
+
+test('the help links open in a new tab', async () => {
+    const a = await unanswered();
+    assert.equal(ADDON_INSTALL_URL, 'https://github.com/toi2/grade_tracker/blob/main/extension/README.md#install');
+    assert.deepEqual(a.qa('.help-dialog a').map(x => [x.getAttribute('href'), x.target, x.rel]), [
+        ['https://connect.bracu.ac.bd/student/grade-sheet', '_blank', 'noopener noreferrer'],
+        [ADDON_INSTALL_URL, '_blank', 'noopener noreferrer']
+    ]);
+});
+
+test('no help when the add-on answers', async () => {
+    const a = boot();
+    a.click();
+    a.reply('ack');
+    await wait(1700);
+    assert.ok(!a.q('dialog'));
+});
+
+test('the help is never open twice', async () => {
+    const a = boot();
+    a.click();
+    a.click();
+    await wait(1700);
+    a.click();
+    await wait(1700);
+    assert.equal(a.qa('dialog').length, 1);
+});
+
+test('a late answer closes the help', async () => {
+    for (const type of ['ack', 'started', 'failed']) {
+        const a = await unanswered();
+        a.reply(type, {}, { origin: 'https://evil.example' });
+        assert.ok(a.q('dialog.help-dialog').open, 'only the add-on can close it');
+        a.reply(type);
+        assert.ok(!a.q('dialog'), type);
+    }
+});
+
+test('Import Grade Sheet closes the help and opens the file picker within the click', async () => {
+    const a = await unanswered();
+    let picked = 0;
+    a.q('#sheet-file').addEventListener('click', () => {
+        assert.ok(!a.q('dialog'));
+        picked++;
+    });
+    a.q('.help-import').click();
+    assert.equal(picked, 1); // no waiting: the browser needs the click to still be active
+});
+
+// Escape is the browser's own: it closes a modal dialog, which fires the same close event
+test('Close or Escape removes the help and returns to the button', async () => {
+    for (const shut of [a => a.q('.help-close').click(), a => a.q('dialog').close()]) {
+        const a = await unanswered();
+        shut(a);
+        assert.ok(!a.q('dialog'));
+        assert.equal(a.w.document.activeElement, a.q('#connect-sync-btn'));
+    }
 });
 
 test('success: the PDF goes to the usual preview, and nothing is added by itself', async () => {
