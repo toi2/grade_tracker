@@ -864,7 +864,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         e.target.value = ''; // so the same file can be chosen again
     });
 
-    initConnectSync({ window, button: byId('connect-sync-btn'), importFile: importSheet, notify: showNotification });
+    initConnectSync({ window, button: byId('connect-sync-btn'), importFile: importSheet, chooseSheet: () => sheetFile.click(), notify: showNotification });
 
     byId('search-btn').addEventListener('click', performSearch);
     searchInput.addEventListener('keypress', (e) => {
