@@ -9,6 +9,7 @@ import { createStore, exportText, parseData, NewerVersionError } from './store.j
 import { GradeSheetError, mergeSemesters, parseGradeSheet, planImport } from './gradesheet.js';
 import { readPdfItems } from './pdf-read.js';
 import { openSheetDialog } from './sheet-dialog.js';
+import { initConnectSync } from './connect-sync.js';
 
 const CHART_COLORS = [
     'rgba(79, 70, 229, 0.7)', 'rgba(96, 165, 250, 0.7)', 'rgba(52, 211, 153, 0.7)',
@@ -862,6 +863,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         importSheet(file);
         e.target.value = ''; // so the same file can be chosen again
     });
+
+    initConnectSync({ window, button: byId('connect-sync-btn'), importFile: importSheet, notify: showNotification });
 
     byId('search-btn').addEventListener('click', performSearch);
     searchInput.addEventListener('keypress', (e) => {
