@@ -36,7 +36,7 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 3. Sign in there if asked, then open your grade sheet.
 4. You are brought back to the tracker with the same preview as above. Nothing is added until you click **Add to tracker**.
 
-Without the add-on, **Import Grade Sheet** works as described above.
+If the add-on is not found, **Sync from Connect** opens a short guide to downloading the PDF yourself and choosing it with **Import Grade Sheet**.
 
 **By hand:**
 
@@ -141,6 +141,7 @@ npm run build:extension   # build the browser add-on into dist/
 | `js/pdf-read.js` | Gets the text out of a PDF |
 | `js/sheet-dialog.js` | The import preview |
 | `js/connect-sync.js` | The Sync from Connect button |
+| `js/connect-help.js` | The help shown when the add-on is not found |
 | `extension/` | The optional browser add-on |
 | `scripts/build-extension.mjs` | Builds the add-on |
 | `js/ui.js` | The page and its buttons |
