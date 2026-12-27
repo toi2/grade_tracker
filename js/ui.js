@@ -2,7 +2,9 @@
 // and the page and saved data are produced from it. Nothing is read back out of the page
 // except the value of the control the user just changed.
 
-import { averageCGPA, compareSemesters, courseResult, formatCGPA, weightSummary } from './grades.js';
+import {
+    averageCGPA, compareSemesters, courseResult, formatCGPA, GRADE_SCALE, targetNeed, weightSummary
+} from './grades.js';
 import { createStore, exportText, parseData, NewerVersionError } from './store.js';
 import { GradeSheetError, mergeSemesters, parseGradeSheet, planImport } from './gradesheet.js';
 import { readPdfItems } from './pdf-read.js';
@@ -13,6 +15,41 @@ const CHART_COLORS = [
     'rgba(79, 70, 229, 0.7)', 'rgba(96, 165, 250, 0.7)', 'rgba(52, 211, 153, 0.7)',
     'rgba(251, 191, 36, 0.7)', 'rgba(248, 113, 113, 0.7)', 'rgba(167, 139, 250, 0.7)'
 ];
+
+const DEFAULT_TARGET = 'A-';
+
+// Plain numbers for the target sentence: 33.400000000000006 reads as 33.4
+const short = (number) => String(Number(number.toFixed(2)));
+
+// One sentence for an answer from targetNeed
+const targetSentence = (answer, target) => {
+    const article = /^[AF]/.test(target) ? 'an' : 'a';
+    const grade = `${article} ${target}`;
+    if (answer.status === 'weights') {
+        const problem = answer.negative ? 'A weight is below 0.' : `Your weights add up to ${short(answer.totalWeight)}%.`;
+        return `${problem} Fix the weights so they total 100% or less to see what you need.`;
+    }
+    if (answer.status === 'final') {
+        const result = `All marks are in: your ${answer.percent.toFixed(2)}%`;
+        return `${result} is ${answer.met ? '' : 'not '}enough for ${grade}.`;
+    }
+
+    let rest = `the remaining ${short(answer.remaining)}%`;
+    if (answer.missing) {
+        rest += short(answer.missing) === short(answer.remaining)
+            ? " (which you haven't added yet)"
+            : ` (including ${short(answer.missing)}% you haven't added yet)`;
+    }
+    if (answer.status === 'secured') return `You have already secured ${grade}: even 0% on ${rest} is enough.`;
+    if (answer.status === 'impossible') {
+        return `${article === 'an' ? 'An' : 'A'} ${target} is not possible: you would need ${answer.need}% on ${rest}.`;
+    }
+    if (answer.marks) {
+        const { score, outOf, name } = answer.marks;
+        rest += ` (${score} out of ${outOf}${name.trim() ? ` on ${name.trim()}` : ''})`;
+    }
+    return `You need ${answer.need}% on ${rest} to get ${grade}.`;
+};
 
 const EMPTY_STATE = `
     <i class="fas fa-book-open text-3xl text-gray-700 mb-3"></i>
@@ -38,7 +75,7 @@ const semesterTemplate = (semesterId) => `
     </div>
 `;
 
-const courseTemplate = (chartId) => `
+const courseTemplate = (chartId, targetId) => `
     <div class="flex justify-between items-start mb-2">
         <div class="w-full">
             <input type="text" class="course-name text-lg font-bold text-gray-200 bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent focus:border-indigo-500 transition-all" placeholder="Course Name">
@@ -83,6 +120,14 @@ const courseTemplate = (chartId) => `
             <div class="chart-container">
                 <canvas id="${chartId}"></canvas>
             </div>
+        </div>
+
+        <div class="target-row mt-2">
+            <label class="target-label" for="${targetId}">Target grade</label>
+            <select id="${targetId}" class="target-grade input-field text-xs rounded p-1">
+                ${GRADE_SCALE.map(([, letter]) => `<option value="${letter}">${letter}</option>`).join('')}
+            </select>
+            <p class="target-result" aria-live="polite"></p>
         </div>
     </div>
 
@@ -166,6 +211,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         ({ ...data, id: newId('component') });
 
     const newCourse = (data) => ({
+        // The "Target grade" choice. Kept in memory only: the store does not save it.
+        target: DEFAULT_TARGET,
         ...data,
         id: newId('course'),
         // A loaded course always shows at least one row to type in
@@ -238,6 +285,13 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         byId('overall-cgpa').textContent = formatCGPA(averageCGPA(allCourses()));
     };
 
+    const refreshTarget = (course) => {
+        const result = elements.get(course.id).querySelector('.target-result');
+        const sentence = targetSentence(targetNeed(course, course.target), course.target);
+        // Only on change, so screen readers do not repeat it on every keystroke
+        if (result.textContent !== sentence) result.textContent = sentence;
+    };
+
     const refreshCourse = (course) => {
         const card = elements.get(course.id);
         const { percent, letter, cgpa } = courseResult(course);
@@ -258,6 +312,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         weightTotal.textContent = `${totalWeight}%`;
         weightTotal.classList.toggle('weight-warning', totalWeight > 100);
         weightTotal.classList.toggle('weight-success', totalWeight === 100);
+
+        refreshTarget(course);
 
         if (card.chart) {
             card.chart.data.labels = Object.keys(categories);
@@ -351,12 +407,13 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const card = document.createElement('div');
         card.className = 'course-card p-3 rounded-lg flex flex-col cursor-default';
         card.dataset.courseId = course.id;
-        card.innerHTML = courseTemplate(`chart-${course.id}`);
+        card.innerHTML = courseTemplate(`chart-${course.id}`, `target-${course.id}`);
         card.querySelector('.course-name').value = course.name;
         card.querySelector('.course-credits').value = course.credits;
         card.querySelector('.bonus-marks-input').value = course.bonusMarks;
         card.querySelector('.manual-cgpa-input').value = course.manualCGPA;
         card.querySelector('.mode-toggle-input').checked = course.mode === 'quick';
+        card.querySelector('.target-grade').value = course.target;
         elements.set(course.id, card);
         container.appendChild(card);
 
@@ -711,7 +768,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
                 const id = input.closest('.component-row').dataset.componentId;
                 course.components.find(item => item.id === id)[COMPONENT_FIELDS[componentField]] = input.value;
             } else {
-                return; // the mode switch is handled on "change"
+                return; // the mode switch and target grade are handled on "change"
             }
             refreshCourse(course);
         }
@@ -720,6 +777,12 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     });
 
     semestersContainer.addEventListener('change', (e) => {
+        if (e.target.classList.contains('target-grade')) {
+            const course = findCourse(e.target.closest('.course-card').dataset.courseId);
+            course.target = e.target.value;
+            refreshTarget(course); // nothing to save
+            return;
+        }
         if (!e.target.classList.contains('mode-toggle-input')) return;
         const course = findCourse(e.target.closest('.course-card').dataset.courseId);
         course.mode = e.target.checked ? 'quick' : 'detailed';

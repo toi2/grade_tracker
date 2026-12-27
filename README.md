@@ -56,7 +56,19 @@ Without the add-on, **Import Grade Sheet** works as described above.
 
 **Total Weight** turns green when your components add up to 100%.
 
-### 3. Keep a backup
+### 3. See what you need for a grade
+
+Each course on **Detailed** has a **Target grade** box. It starts at A-.
+
+1. Pick the grade you want.
+2. Read the line under it, such as `You need 78.4% on the remaining 40% to get an A-.`
+
+- It changes as you type your marks.
+- If one component is left, it also shows the marks you need, such as `33.5 out of 40`.
+- If your weights add up to less than 100%, the rest is counted as work you have not added yet.
+- Your choice is not saved. It goes back to A- when you reload the page.
+
+### 4. Keep a backup
 
 Your grades are saved only in the browser you use. Clearing the browser's data deletes them.
 
