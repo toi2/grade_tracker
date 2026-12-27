@@ -164,20 +164,26 @@ export const targetNeed = (course, target) => {
     return { ...answer, status: 'needed' };
 };
 
+// Credits and unrounded grade points of the courses that count: those with a grade and credits.
+export const cgpaTotals = (courses) => {
+    let points = 0;
+    let credits = 0;
+    courses.forEach(course => {
+        const courseCredits = toNumber(course.credits);
+        const { cgpa } = courseResult(course);
+        if (cgpa !== null && courseCredits > 0) {
+            points += cgpa * courseCredits;
+            credits += courseCredits;
+        }
+    });
+    return { credits, points };
+};
+
 // Credit-weighted average of the courses that have a grade, or null if none do.
 // Uses exact values; rounding happens only when the result is displayed.
 export const averageCGPA = (courses) => {
-    let totalPoints = 0;
-    let totalCredits = 0;
-    courses.forEach(course => {
-        const credits = toNumber(course.credits);
-        const { cgpa } = courseResult(course);
-        if (cgpa !== null && credits > 0) {
-            totalPoints += cgpa * credits;
-            totalCredits += credits;
-        }
-    });
-    return totalCredits > 0 ? totalPoints / totalCredits : null;
+    const { credits, points } = cgpaTotals(courses);
+    return credits > 0 ? points / credits : null;
 };
 
 export const formatCGPA = (cgpa) => cgpa === null ? '\u2013' : cgpa.toFixed(2);
