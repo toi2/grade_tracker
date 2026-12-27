@@ -16,8 +16,12 @@ export const GRADE_SCALE = [
     [50, 'D-', 0.7, true]
 ];
 
+// Marks that add up to a cut-off exactly can come out a hair below it in floating point
+// (56.5 out of 100 gives 56.49999999999999), so allow for that.
+const FLOAT_NOISE = 1e-9;
+
 export const gradeFor = (percent) => {
-    const row = GRADE_SCALE.find(([cutOff, , , roundsUp]) => percent >= (roundsUp ? cutOff - 0.5 : cutOff));
+    const row = GRADE_SCALE.find(([cutOff, , , roundsUp]) => percent + FLOAT_NOISE >= (roundsUp ? cutOff - 0.5 : cutOff));
     return row ? { letter: row[1], points: row[2] } : { letter: 'F', points: 0.0 };
 };
 
@@ -74,6 +78,90 @@ export const courseResult = (course) => {
     const percent = (weightedScore / markedWeight) * 100 + (toNumber(course.bonusMarks) || 0);
     const { letter, points } = gradeFor(percent);
     return { percent, letter, cgpa: points };
+};
+
+// What must be scored on the unmarked work to finish with the target grade.
+// Every answer is checked by filling that work in and asking courseResult, so the two agree.
+// status: 'weights' (cannot answer), 'final' (nothing left), 'secured', 'needed' or 'impossible'.
+export const targetNeed = (course, target) => {
+    const rank = (letter) => GRADE_SCALE.findIndex(row => row[1] === letter);
+    const [cutOff, , , roundsUp] = GRADE_SCALE[rank(target)];
+    const threshold = roundsUp ? cutOff - 0.5 : cutOff;
+    // Asks gradeFor, so the answer cannot disagree with the grade the card shows
+    const meets = (percent) => gradeFor(percent).letter !== 'F' && rank(gradeFor(percent).letter) <= rank(target);
+    const slack = 1e-9; // for sums such as 0.1 + 0.2
+
+    let totalWeight = 0;
+    let markedWeight = 0;
+    let weightedScore = 0;
+    let unmarkedWeight = 0;
+    let negative = false;
+    const unmarked = [];
+    course.components.forEach((component, index) => {
+        const score = toNumber(component.score);
+        const outOf = toNumber(component.outOf);
+        const weight = toNumber(component.weight);
+        if (Number.isNaN(weight)) return;
+        if (weight < 0) negative = true;
+        totalWeight += weight;
+        if (!Number.isNaN(score) && outOf > 0) {
+            markedWeight += weight;
+            weightedScore += (score / outOf) * weight;
+        } else if (weight > 0) {
+            unmarkedWeight += weight;
+            unmarked.push({ component, index, outOf });
+        }
+    });
+
+    if (negative || totalWeight > 100 + slack) return { status: 'weights', totalWeight, negative };
+
+    const missing = 100 - totalWeight > slack ? 100 - totalWeight : 0;
+    const remaining = unmarkedWeight + missing;
+    if (remaining === 0) {
+        const { percent } = courseResult(course);
+        return { status: 'final', percent, met: meets(percent) };
+    }
+
+    const reachesWith = (components) =>
+        meets(courseResult({ ...course, mode: 'detailed', components }).percent);
+    // Every unmarked component, and the weight not entered yet, at the same percentage
+    const reaches = (percent) => {
+        const filled = { score: String(percent), outOf: '100' };
+        const components = course.components.slice();
+        unmarked.forEach(({ component, index }) => {
+            components[index] = { ...component, ...filled };
+        });
+        if (missing) components.push({ name: '', ...filled, weight: String(missing) });
+        return reachesWith(components);
+    };
+
+    const bonus = toNumber(course.bonusMarks) || 0;
+    const exact = (((threshold - bonus) * (markedWeight + remaining)) / 100 - weightedScore) / remaining * 100;
+    const answer = { exact, remaining, missing, marks: null };
+    if (reaches(0)) return { ...answer, status: 'secured' };
+
+    // Round up to one decimal; the small allowance stops an exact 80 becoming 80.1
+    const roundUp = (value) => Math.max(Math.ceil(value * 10 - 1e-7), 1);
+    let tenths = roundUp(exact);
+    while (tenths <= 1000 && !reaches(tenths / 10)) tenths++;
+    if (tenths > 1000) return { ...answer, status: 'impossible', need: tenths / 10 };
+    answer.need = tenths / 10;
+
+    // With a single entered component left, also say it in marks
+    const [last] = unmarked;
+    if (unmarked.length === 1 && !missing && last.outOf > 0) {
+        const reachesMarks = (score) => {
+            const components = course.components.slice();
+            components[last.index] = { ...last.component, score: String(score) };
+            return reachesWith(components);
+        };
+        // "Out Of" can have more decimals than the answer, so full marks is the ceiling
+        let marksTenths = roundUp((exact / 100) * last.outOf);
+        let score = Math.min(marksTenths / 10, last.outOf);
+        while (score < last.outOf && !reachesMarks(score)) score = Math.min(++marksTenths / 10, last.outOf);
+        if (reachesMarks(score)) answer.marks = { score, outOf: last.outOf, name: last.component.name };
+    }
+    return { ...answer, status: 'needed' };
 };
 
 // Credit-weighted average of the courses that have a grade, or null if none do.
