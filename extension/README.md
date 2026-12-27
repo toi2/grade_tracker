@@ -57,7 +57,7 @@ A temporary add-on is removed when Firefox closes; load it again next time. If n
 3. Click **Load unpacked** and choose the `dist/chrome` folder.
 4. Reload the tracker.
 
-This has not yet been tried in Chrome.
+Brave works the same way, from `brave://extensions`. The add-on has been used with the real Connect site in Brave; Chrome itself has not been tried yet.
 
 ## Developing
 
