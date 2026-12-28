@@ -108,28 +108,29 @@ function boot(semesters) {
         w, q, qa, errs,
         stored: () => JSON.parse(w.localStorage.getItem('gradeTrackerState')),
         notes: () => qa('.retake-note').map(note => note.textContent),
-        tick: index => qa('.retaken-input')[index].click(),
+        counted: () => qa('.count-input').map(box => box.checked),
+        tick: index => qa('.count-input')[index].click(),
         set: (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); }
     };
 }
 
-const HINT = 'CSE110 is also in Fall 2031. If you retook it, tick this so only the latest counts.';
+const HINT = 'CSE110 is also in Fall 2031. If you took it again, switch this off so only the latest counts.';
 const TWICE = () => [S('Fall 2031', C('CSE110', '4')), S('Spring 2031', C('CSE110', '2'))];
 
-test('page: the checkbox, the mark on the card and every total', () => {
+test('page: the switch on every card, the mark on the card and every total', () => {
     const a = boot(TWICE());
-    const box = a.qa('.retaken-input')[1];
-    assert.equal(box.closest('label').textContent.trim(), "Retaken later (don't count)");
+    const box = a.qa('.count-input')[1];
+    assert.equal(box.closest('label').textContent.trim(), 'Count in CGPA');
     assert.equal(a.q(`#${box.getAttribute('aria-describedby')}`), a.qa('.retake-note')[1]);
-    // The box is on the card of the hinted course only; the other has it behind its menu
-    const rows = () => a.qa('.retake-row').map(row => !row.classList.contains('hidden'));
-    assert.deepEqual(rows(), [false, true], 'shown in Quick Add');
+    // On by default on every card, in Grade view here; only the earlier attempt has the hint
+    assert.deepEqual(a.counted(), [true, true], 'never switched off by itself');
     assert.deepEqual(a.notes(), ['', HINT]);
-    assert.equal(box.checked, false, 'never ticked by itself');
     assert.equal(a.q('#overall-cgpa').textContent, '3.00');
 
     a.tick(1);
-    assert.deepEqual(a.notes(), ['', 'Not counted in your CGPA.']);
+    assert.deepEqual(a.counted(), [true, false]);
+    assert.deepEqual(a.notes(), ['', '']);
+    assert.equal(a.qa('.sum-tags')[1].textContent, 'Not counted');
     assert.ok(a.qa('.course-card')[1].classList.contains('not-counted'));
     assert.equal(a.q('#overall-cgpa').textContent, '4.00');
     assert.deepEqual(a.qa('.semester-cgpa').map(e => e.textContent), ['4.00', '\u2013']);
@@ -137,9 +138,10 @@ test('page: the checkbox, the mark on the card and every total', () => {
     assert.equal(a.stored().version, 3);
     assert.equal(a.stored().semesters[1].courses[0].retaken, true);
 
-    // The same in Detailed, where the card keeps showing its own grade
+    // The same in Marks view, and it is still there after a reload
     a.qa('.mode-btn')[1].click();
-    assert.deepEqual(rows(), [false, true]);
+    assert.deepEqual(a.counted(), [true, false]);
+    assert.deepEqual(boot(a.stored().semesters).counted(), [true, false]);
     a.tick(1);
     assert.equal(a.stored().version, 2);
     assert.ok(!a.qa('.course-card')[1].classList.contains('not-counted'));
@@ -170,8 +172,8 @@ test('page: hints follow edits, moves, delete, undo and import', async () => {
     Object.defineProperty(file, 'files', { value: [new a.w.File([text], 'x.json')], configurable: true });
     file.dispatchEvent(new a.w.Event('change'));
     await new Promise(resolve => setTimeout(resolve, 80));
-    assert.deepEqual(a.qa('.retaken-input').map(box => box.checked), [false, true, false]);
-    assert.deepEqual(a.notes().map(Boolean), [false, true, true]);
+    assert.deepEqual(a.counted(), [true, false, true]);
+    assert.deepEqual(a.notes().map(Boolean), [false, false, true]);
     a.q('.notification-undo').click();
     assert.equal(a.stored().version, 2);
 });

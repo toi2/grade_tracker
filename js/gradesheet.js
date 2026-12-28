@@ -2,7 +2,7 @@
 // decides what to offer for import. No DOM access. The student's name and ID are never
 // read out: header lines are skipped and nothing from them is returned.
 
-import { CODE_PATTERN, compareSemesters, semesterSortValue } from './grades.js';
+import { CODE_PATTERN, compareSemesters, courseCode, semesterSortValue } from './grades.js';
 
 export const SHEET_ERRORS = {
     'no-text': 'This PDF has no readable text. It may be a scan or a photo; use the original grade sheet PDF.',
@@ -82,6 +82,9 @@ const COURSE_CODE = new RegExp(`^(${CODE_PATTERN})[ :]*(.*)$`);
 // Title, credits, grade, an optional mark such as (RT), then grade points if printed
 const COURSE_TAIL = /^(.*?) ?(?<![\w.])(\d{1,2}\.\d{1,2}) ([A-Z][+\-\u2212]?|[A-Z]{2,3})(?: ?(\([A-Z]{1,4}\)|\*+|#))?(?: (\d\.\d{1,2}|\d|[-\u2013\u2014]+|N\/A))?$/;
 export const LETTER_GRADE = /^([A-D][+-]?|F)$/;
+// NT: this attempt is not counted in the CGPA. RP (repeat, to improve a grade) and RT (retake,
+// after a fail): a later attempt, which counts.
+const KNOWN_MARKS = ['NT', 'RP', 'RT'];
 
 // Lines quoted back to the user never include long numbers such as a student ID
 const quote = (text) => {
@@ -137,9 +140,12 @@ const readCourse = (code, rest, warnings) => {
     if (LETTER_GRADE.test(grade) && points === null) {
         warnings.push(`${code}: grade ${grade} has no readable grade points.`);
     }
-    if (mark) warnings.push(`${code}: the sheet shows the mark ${mark} next to the grade. Check this course.`);
+    const marked = mark?.replace(/[()]/g, '');
+    if (mark && !KNOWN_MARKS.includes(marked)) {
+        warnings.push(`${code}: the sheet shows the mark ${mark} next to the grade. Check this course.`);
+    }
 
-    return { code, title: title.trim(), credits: Number(creditsText), grade, points };
+    return { code, title: title.trim(), credits: Number(creditsText), grade, points, ...(mark && { mark: marked }) };
 };
 
 // lines: from toLines. Returns { semesters, officialCgpa, warnings }.
@@ -291,46 +297,109 @@ const termKey = (name) => {
     return year === null || term === 0 ? null : `${year}-${term}`;
 };
 
+// Shown under a course in the preview, in words a student would use. The first six follow
+// "Not counted: ".
 export const REASONS = {
-    noPoints: 'no grade points, not counted',
-    retaken: 'retaken later',
-    inTracker: 'already in your tracker, tick to replace',
-    unusual: 'unusual grade, check before adding'
+    retaken: 'taken again later',
+    notCounted: 'left out on your sheet',
+    W: 'withdrawn',
+    I: 'incomplete',
+    P: 'pass, no grade points',
+    noPoints: 'no grade points',
+    unusual: 'Unusual grade, check it',
+    zeroCredits: 'The sheet prints 0 credits for this F. Enter the course credits.'
 };
 
+// ---- Credits of a failed course ----
+
+// A sheet prints 0 credits for an F, which still counts with the course's full credits
+const isZeroF = ({ grade, points, credits }) => grade === 'F' && points === 0 && credits === 0;
+const plausible = (credits) => credits >= 0.5 && credits <= 6 && Number.isInteger(credits * 2);
+const totalCredits = (courses) => courses.reduce((sum, course) => sum + course.credits, 0);
+
+// What "Credits Attempted" leaves over for the Fs, or null unless there is exactly one
+// answer that the printed GPA agrees with. elsewhere: credits known from other attempts.
+const fromTotals = ({ courses, creditsAttempted: attempted, officialGpa: gpa }, failed, elsewhere) => {
+    if (!(attempted > 0)) return null;
+    const rest = courses.filter(course => !failed.includes(course));
+    const graded = rest.filter(course => course.points !== null);
+    const points = graded.reduce((sum, course) => sum + course.points * course.credits, 0);
+    // A GPA of 0 fits any total, so it cannot confirm one when there are also W, I or P courses
+    if ((gpa ?? null) !== null &&
+        (Math.abs(points / attempted - gpa) > 0.006 || (points === 0 && graded.length < rest.length))) return null;
+
+    // A single F takes what is left over. Several use their other attempts first.
+    const known = failed.length > 1 ? failed.filter(course => elsewhere.get(course)) : [];
+    const unknown = failed.filter(course => !known.includes(course));
+    if (unknown.length === 0) return null;
+    const knownCredits = known.reduce((sum, course) => sum + elsewhere.get(course), 0);
+    // Whether the total includes courses without points is not known, so try both
+    const shares = new Set([graded, rest]
+        .map(counted => (attempted - totalCredits(counted) - knownCredits) / unknown.length)
+        .filter(plausible));
+    if (shares.size !== 1) return null;
+    const [share] = shares;
+    return new Map(unknown.map(course => [course, share]));
+};
+
+// A Map of each 0-credit F in the semester to its worked-out credits, where they can be told
+const failedCredits = (semester, semesters) => {
+    const failed = semester.courses.filter(isZeroF);
+    if (failed.length === 0) return new Map();
+    const all = semesters.flatMap(other => other.courses);
+    const elsewhere = new Map(failed.map(course =>
+        [course, all.findLast(other => other.code === course.code && other.credits > 0)?.credits]));
+    const totals = fromTotals(semester, failed, elsewhere);
+    return new Map(failed.map(course => [course, totals?.get(course) ?? elsewhere.get(course)]));
+};
+
+// Replacing by default must never lose typed marks, or a course the sheet does not have
+const safeToReplace = (existing, semester) => {
+    const codes = new Set(semester.courses.map(course => course.code));
+    return existing.courses.every(course =>
+        course.mode === 'quick' && !course.components?.length && codes.has(courseCode(course.name)));
+};
+
+// Every course is imported; what is decided here is only which of them count
 export const planImport = (parsed, existingSemesters) => {
     const semesters = parsed.semesters.map((semester, position) => {
         const key = termKey(semester.name);
         const found = key === null ? -1 : existingSemesters.findIndex(other => termKey(other.name) === key);
 
-        const courses = semester.courses.map(course => {
-            // Only a later attempt with a grade replaces this one
-            const retaken = parsed.semesters.slice(position + 1)
-                .some(later => later.courses.some(other => other.code === course.code && other.points !== null));
-            let reason = null;
-            if (course.points === null) reason = REASONS.noPoints;
-            else if (retaken) reason = REASONS.retaken;
-            else if (!LETTER_GRADE.test(course.grade)) reason = REASONS.unusual;
+        const worked = failedCredits(semester, parsed.semesters);
 
-            const selected = reason === null;
-            if (course.grade === 'F' && course.credits === 0) {
-                reason = 'shows 0 credits, enter the course credits so that it counts';
+        const courses = semester.courses.map(course => {
+            // Only a later attempt with a grade that counts replaces this one
+            const retaken = parsed.semesters.slice(position + 1).some(later => later.courses.some(other =>
+                other.code === course.code && other.points !== null && other.mark !== 'NT'));
+            let reason = null;
+            if (course.points === null) reason = REASONS[course.grade] ?? REASONS.noPoints;
+            else if (retaken) reason = REASONS.retaken;
+            else if (course.mark === 'NT') reason = REASONS.notCounted;
+
+            const counted = reason === null;
+            const credits = worked.get(course);
+            let note = null;
+            if (counted) {
+                if (credits) note = `F counts as ${credits} ${credits === 1 ? 'credit' : 'credits'}`;
+                else if (!LETTER_GRADE.test(course.grade)) note = REASONS.unusual;
             }
             return {
                 name: courseName(course),
-                credits: String(course.credits),
+                credits: String(credits ?? course.credits),
                 points: course.points === null ? '' : course.points.toFixed(2),
                 grade: course.grade,
-                selected,
-                reason
+                counted,
+                reason,
+                note,
+                needsCredits: isZeroF(course) && !credits
             };
         });
 
         return {
             name: semester.name,
             replaceIndex: found === -1 ? null : found,
-            selected: found === -1,
-            reason: found === -1 ? null : REASONS.inTracker,
+            replace: found !== -1 && safeToReplace(existingSemesters[found], semester),
             courses
         };
     });
@@ -338,9 +407,12 @@ export const planImport = (parsed, existingSemesters) => {
     return { semesters, officialCgpa: parsed.officialCgpa, warnings: parsed.warnings };
 };
 
-// The course as the tracker stores it: a quick add with the grade points from the sheet
-export const toTrackerCourse = ({ name, credits, points }) =>
-    ({ name, credits, components: [], manualCGPA: points, bonusMarks: '0', mode: 'quick' });
+// The course as the tracker stores it: a quick add with the grade points from the sheet.
+// "retaken" is the saved name of "not counted".
+export const toTrackerCourse = ({ name, credits, points, counted = true }) => ({
+    name, credits, components: [], manualCGPA: points, bonusMarks: '0', mode: 'quick',
+    ...(!counted && { retaken: true })
+});
 
 // Replacements take the old semester's place; the rest are added at the end, newest first.
 // picked: [{ replaceIndex, semester }]
