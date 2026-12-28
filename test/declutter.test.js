@@ -167,20 +167,18 @@ test('search shows from 2 semesters, and stays while a search is on', () => {
     assert.ok(box(a).classList.contains('hidden'));
 });
 
-test('bonus marks: in the menu until used or not 0', () => {
-    const a = boot([S('Fall 2031', course('XYZ101'), course('XYZ102', undefined, { bonusMarks: '2' }), quick('XYZ103', '3'))]);
-    const field = name => a.shown(a.card(name).querySelector('.bonus-marks-container'));
-    const item = name => !a.card(name).querySelector('.bonus-btn').classList.contains('hidden');
-    a.card('XYZ101').querySelector('.course-toggle').click();
-    a.card('XYZ102').querySelector('.course-toggle').click();
-    assert.deepEqual([item('XYZ101'), item('XYZ102'), item('XYZ103')], [true, false, false]);
-    assert.deepEqual([field('XYZ101'), field('XYZ102')], [false, true]);
-    a.card('XYZ101').querySelector('.bonus-btn').click();
-    const input = a.card('XYZ101').querySelector('.bonus-marks-input');
-    assert.equal(a.d.activeElement, input);
-    a.set(input, '3');
-    a.set(input, '0'); // stays, so that typing is never interrupted
-    assert.deepEqual([field('XYZ101'), item('XYZ101')], [true, false]);
+test('bonus marks: beside Credits in Marks view, not in Grade view or the menu', () => {
+    const a = boot([S('Fall 2031', course('XYZ101'), quick('XYZ103', '3', { bonusMarks: '2' }))]);
+    const field = name => a.card(name).querySelector('.bonus-marks-container');
+    const shown = name => !field(name).classList.contains('hidden');
+    assert.deepEqual([shown('XYZ101'), shown('XYZ103')], [true, false]);
+    assert.ok(field('XYZ101').parentElement.querySelector('.course-credits'));
+    assert.equal(a.q('.bonus-btn'), null);
+    a.card('XYZ103').querySelector('.mode-btn').click();
+    assert.ok(shown('XYZ103'));
+    assert.equal(field('XYZ103').querySelector('input').value, '2');
+    a.card('XYZ103').querySelector('.mode-btn').click();
+    assert.ok(!shown('XYZ103'));
 });
 
 test('retaken: in the menu until ticked or hinted, and unticking keeps the focus', () => {
@@ -213,7 +211,7 @@ test('I already know my grade, and switching back, keep what was typed', () => {
     a.set(a.d.activeElement, '3.7');
     assert.equal(a.text('XYZ101', '.sum-grade'), 'A- \u00b7 3.7');
     assert.ok(a.q('.copy-setup-btn').classList.contains('hidden'));
-    assert.equal(a.q('.mode-btn').textContent, 'Enter marks instead');
+    assert.equal(a.q('.mode-btn').textContent, 'Marks viewType your marks');
     a.q('.mode-btn').click();
     assert.equal(a.text('XYZ101', '.sum-grade'), 'No marks yet');
     assert.ok(!a.q('.copy-setup-btn').classList.contains('hidden'));

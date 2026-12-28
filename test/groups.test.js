@@ -196,8 +196,10 @@ test('new fields make version 4, round trip, and are only written when they say 
     const { semesters } = parseData(text);
     assert.equal(exportText(semesters), JSON.stringify(JSON.parse(text), null, 2));
     // What the name or the scale already gives is left out, and the version goes back down
-    const usual = stored(4, ',"bestOf":{},"target":"A-"').replace('"weight":"10"}', '"weight":"10","group":"quiz","due":""}');
+    const usual = stored(4, ',"bestOf":{},"target":"A"').replace('"weight":"10"}', '"weight":"10","group":"quiz","due":""}');
     assert.equal(resave(usual), stored(2));
+    // A- was the default before A, so a choice of it is now written
+    assert.equal(resave(stored(4, ',"target":"A-"')), stored(4, ',"target":"A-"'));
     // A target the scale does not have loads, and stays as chosen
     assert.equal(resave(stored(4, ',"target":"Z"')), stored(4, ',"target":"Z"'));
 });
@@ -358,6 +360,7 @@ test('best-of on the card: one group weight, "Not counted", and the weights come
 test('best-of sentence names the item that could still help', () => {
     const a = boot([part('Final', '79', '100', '80'), part('Quiz 1', '10'), part('Quiz 2', '6'), part('Quiz 3', '', '20')],
         best(2, 20));
+    a.choose(a.q('.target-grade'), 'A-');
     assert.equal(a.q('.target-result').textContent, 'An A- is not possible, even with 100% on Quiz 3.');
     a.choose(a.q('.target-grade'), 'B+');
     assert.match(a.q('.target-result').textContent, /^You need [\d.]+% on Quiz 3 \([\d.]+ out of 20\) to get a B\+\.$/);

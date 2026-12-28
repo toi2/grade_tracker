@@ -158,9 +158,9 @@ test('exact quick CGPA and overall not from rounded semesters', async () => {
 test('mode survives reload, CGPA kept', async () => {
     const a = await boot([S('F', C('A', { manualCGPA: '3.0' }))]);
     const button = a.q('.mode-btn');
-    assert.equal(button.textContent, 'Enter marks instead');
+    assert.equal(button.textContent, 'Marks viewType your marks');
     button.click();
-    assert.equal(button.textContent, 'Enter grade points instead');
+    assert.equal(button.textContent, 'Grade viewType your grade points');
     const b = await boot(a.raw());
     assert.ok(b.q('.quick-add-mode').classList.contains('hidden'));
     assert.equal(b.overall(), '4.00');
@@ -366,11 +366,11 @@ const part = (name, score, outOf, weight) => ({ name, score, outOf, weight });
 test('target grade: default, labelled, updates live without losing focus, and is saved', async () => {
     const a = await boot([S('s', C('A', { components: [part('Midterm', '85', '100', '60'), part('Final', '', '40', '40')] }))]);
     const select = a.q('.target-grade'), result = a.q('.target-result');
-    assert.equal(select.value, 'A-');
+    assert.equal(select.value, 'A');
     assert.equal(select.options.length, 12);
     assert.equal(a.q(`label[for="${select.id}"]`).textContent, 'Target grade');
     assert.equal(result.getAttribute('aria-live'), 'polite');
-    assert.equal(result.textContent, 'You need 83.8% on the remaining 40% (33.5 out of 40 on Final) to get an A-.');
+    assert.equal(result.textContent, 'You need 96.3% on the remaining 40% (38.5 out of 40 on Final) to get an A.');
 
     choose(a, select, 'B');
     assert.equal(result.textContent, 'You need 58.8% on the remaining 40% (23.5 out of 40 on Final) to get a B.');
@@ -383,7 +383,9 @@ test('target grade: default, labelled, updates live without losing focus, and is
     assert.equal(a.q('.component-score'), score);
     assert.equal(result.textContent, 'You need 51.3% on the remaining 40% (20.5 out of 40 on Final) to get a B.');
     assert.equal(select.value, 'B');
-    choose(a, select, 'A-'); // back to the default, which is not written
+    choose(a, select, 'A-'); // no longer the default, so written
+    assert.equal(JSON.parse(a.raw()).semesters[0].courses[0].target, 'A-');
+    choose(a, select, 'A'); // back to the default, which is not written
     assert.ok(!a.raw().includes('target'));
     assert.deepEqual(a.errs, []);
 });
@@ -402,20 +404,21 @@ test('target grade: every kind of sentence, and names as plain text', async () =
         course('html', part('<img src=x>', '', '10', '100'))
     )]);
     assert.deepEqual(texts(a, '.target-result'), [
-        'You have already secured an A-: even 0% on the remaining 10% is enough.',
-        "An A- is not possible: you would need 136.3% on the remaining 40% (which you haven't added yet).",
-        'All marks are in: your 90.00% is enough for an A-.',
-        'All marks are in: your 70.00% is not enough for an A-.',
+        'You have already secured an A: even 0% on the remaining 10% is enough.',
+        "An A is not possible: you would need 148.8% on the remaining 40% (which you haven't added yet).",
+        'All marks are in: your 90.00% is enough for an A.',
+        'All marks are in: your 70.00% is not enough for an A.',
         'Your weights add up to 110%. Fix the weights so they total 100% or less to see what you need.',
         'A weight is below 0. Fix the weights so they total 100% or less to see what you need.',
-        "You need 84.5% on the remaining 100% (which you haven't added yet) to get an A-.",
-        'You need 84.5% on the remaining 100% (8.5 out of 10 on <img src=x>) to get an A-.'
+        "You need 89.5% on the remaining 100% (which you haven't added yet) to get an A.",
+        'You need 89.5% on the remaining 100% (9 out of 10 on <img src=x>) to get an A.'
     ]);
     assert.equal(a.q('.target-result img'), null);
 });
 
 test('target grade: partly added weight, hidden in Quick Add, kept across edits and reloads', async () => {
     const a = await boot([S('s', C('A', { components: [part('Midterm', '80', '100', '60'), part('Quiz', '', '10', '15')] }))]);
+    choose(a, a.q('.target-grade'), 'A-');
     assert.equal(a.q('.target-result').textContent,
         "You need 91.3% on the remaining 40% (including 25% you haven't added yet) to get an A-.");
     choose(a, a.q('.target-grade'), 'C');
