@@ -17,12 +17,12 @@ export const GRADE_SCALE = [
     [50, 'D-', 0.7, true]
 ];
 
-export const DEFAULT_TARGET = 'A-';
+export const DEFAULT_TARGET = 'A';
 
-// The target if the scale has that letter; otherwise A-, or else the third row
+// The target if the scale has that letter; otherwise A, or else the second row
 export const targetIn = (scale, target) => {
     const letters = scale.map(row => row[1]);
-    return [target, DEFAULT_TARGET].find(letter => letters.includes(letter)) ?? letters[Math.min(2, letters.length - 1)];
+    return [target, DEFAULT_TARGET].find(letter => letters.includes(letter)) ?? letters[Math.min(1, letters.length - 1)];
 };
 
 // Marks that add up to a cut-off exactly can come out a hair below it in floating point
@@ -90,17 +90,18 @@ export const validateScale = (rows) => {
 export const toNumber = (text) =>
     /^-?(\d+|\d*\.\d+)([eE][+-]?\d+)?$/.test(text) ? Number(text) : NaN;
 
-// The component groups, in the order they are shown: [key (saved), heading, name of a new row]
+// The categories ("group" in the code and saved data), in the order they are shown:
+// [key (saved), heading, name of a new row]
 export const GROUPS = [
+    ['attendance', 'Attendance', 'Attendance'],
     ['quiz', 'Quizzes', 'Quiz'],
     ['assignment', 'Assignments', 'Assignment'],
-    ['lab', 'Labs', 'Lab'],
-    ['presentation', 'Presentations', 'Presentation'],
     ['project', 'Projects', 'Project'],
+    ['presentation', 'Presentations', 'Presentation'],
+    ['lab', 'Labs', 'Lab'],
+    ['other', 'Others', 'Item'],
     ['midterm', 'Midterm', 'Midterm'],
-    ['final', 'Final', 'Final'],
-    ['attendance', 'Attendance', 'Attendance'],
-    ['other', 'Other', 'Item']
+    ['final', 'Final', 'Final']
 ];
 
 // The first that matches wins: "Lab Final" is lab work, "Project Presentation" is a presentation
@@ -149,10 +150,12 @@ export const bestGroups = (course) => Object.entries(course.bestOf ?? {}).map(([
 export const weightSummary = (components, bestOf = {}) => {
     let totalWeight = 0;
     const sums = {};
+    // Shares such as 6.66 + 6.66 + 6.68 must add up to 20, not a hair off it
+    const tidy = (number) => Number(number.toFixed(10));
     const add = (key, weight) => {
         if (Number.isNaN(weight)) return;
-        totalWeight += weight;
-        sums[key] = (sums[key] || 0) + weight;
+        totalWeight = tidy(totalWeight + weight);
+        sums[key] = tidy((sums[key] || 0) + weight);
     };
     components.forEach(component => {
         const key = groupOf(component);

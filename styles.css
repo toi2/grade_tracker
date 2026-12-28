@@ -192,7 +192,8 @@ body {
 .course-card {
     background-color: var(--panel);
     border: 1px solid var(--line);
-    transition: all 0.3s ease;
+    /* Not the size: the packed columns are placed by it */
+    transition: box-shadow 0.3s ease, border-color 0.3s ease;
 }
 .course-card:hover {
     box-shadow: 0 4px 12px var(--shadow);
@@ -566,8 +567,41 @@ body {
     border-radius: 50%;
     background-color: var(--dot);
 }
-.group-title {
+/* The heading is also the way to change the category: an invisible list covers it, so that
+   it keeps the width and look of a heading */
+.group-heading {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
     margin-right: auto;
+    padding-inline: 4px 6px;
+    border-radius: 6px;
+}
+.group-heading > .fas {
+    color: var(--muted);
+    font-size: 10px;
+}
+.group-heading:hover {
+    background-color: var(--inset);
+}
+.group-heading:has(:focus-visible) {
+    outline: 2px solid var(--accent-soft);
+    outline-offset: 1px;
+}
+.group-category {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    /* The open list takes these colours */
+    color: var(--text);
+    background-color: var(--field);
+    font-size: 16px;
+    cursor: pointer;
+}
+.group-title {
     font-size: 13px;
     font-weight: 700;
     color: var(--group-title);
@@ -630,6 +664,22 @@ body {
 .courses-container {
     min-height: 40px;
     align-items: start;
+}
+/* Packed by js/pack.js: it sets the grid's rows, which have the gaps built in */
+.courses-container.packed {
+    position: relative;
+    row-gap: 0;
+}
+/* Scroll anchoring would follow a card that changes column, moving the one being used */
+html:has(.courses-container.packed) {
+    overflow-anchor: none;
+}
+/* Where a dragged course will go */
+.drop-slot {
+    position: absolute;
+    border-radius: 8px;
+    pointer-events: none;
+    z-index: 5;
 }
 /* A course: one line until opened */
 .course-card {
@@ -1530,6 +1580,9 @@ select:focus-visible, select.input-field:focus-visible {
     .more-btn {
         width: 32px;
         height: 32px;
+    }
+    .group-heading {
+        min-height: 32px;
     }
     .theme-field select {
         font-size: 16px;

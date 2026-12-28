@@ -4,7 +4,7 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 
 ### 👉 [Open the Grade Tracker](https://toi2.github.io/grade_tracker/)
 
-![The tracker on a computer in the dark theme: the three buttons at the top, Coming up, the CGPA planner, degree progress, the CGPA trend chart and a semester’s courses, one to a line](docs/screenshot.png)
+![The tracker on a computer in the dark theme: the three buttons at the top, Coming up, the CGPA planner, degree progress, the CGPA trend chart and a semester’s courses in two columns, one of them open](docs/screenshot.png)
 
 <img src="docs/screenshot-phone.png" alt="The tracker on a phone: an open course with its components one to a line under the labels Name, Score, Out of and Wt %" width="260">
 
@@ -12,8 +12,8 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 
 ## What it does
 
-- Works out each course grade from your quizzes, assignments, exams and more, grouped by type.
-- Counts only your best marks in a group, such as best 3 of 4 quizzes.
+- Works out each course grade from your quizzes, assignments, exams and more, sorted into categories.
+- Counts only your best marks in a category, such as best 3 of 4 quizzes.
 - Shows your semester CGPA and overall CGPA live.
 - Tells you what you still need in a course to reach a target grade, and what your CGPA would be with other grades.
 - Plans the average you need for a goal CGPA, charts your CGPA, and shows how far you are through your degree.
@@ -49,30 +49,34 @@ If the add-on is not found, **Sync from Connect** opens a short guide to downloa
 
 1. Click **Add New Semester** and type its name, such as `Spring 2026`.
 2. Click **Add Course** and enter the course name and credits.
-3. Press **I already know my grade** and enter the grade points you got, such as `3.7`. (Later, the course’s **⋯** menu has **Enter grade points instead** and **Enter marks instead**.)
+3. Press **I already know my grade** and enter the grade points you got, such as `3.7`. (Later, the course’s **⋯** menu switches between **Grade view**, for typing your grade points, and **Marks view**, for typing your marks.)
 
 ### This semester
 
 1. Add a semester and a course.
-2. For each quiz, assignment or exam, choose its group and click **Add**. The list stays on the group you last used. The groups are Quizzes, Assignments, Labs, Presentations, Projects, Midterm, Final, Attendance and Other.
+2. For each quiz, assignment or exam, choose its category and click **Add**. The list stays on the category you last used. The categories are Attendance, Quizzes, Assignments, Projects, Presentations, Labs, Others, Midterm and Final.
 3. Fill in the boxes:
    - **Score:** the marks you got. Leave it blank until you have them.
    - **Out of:** the full marks.
    - **Wt %:** how much it counts towards the course.
-4. If your teacher gave bonus marks, open the course’s **⋯** menu and choose **Bonus marks**. They are added to the final percentage.
+4. If your teacher gave bonus marks, type them in **Bonus Marks**, beside **Credits**. They are added to the final percentage. (Grade view has no such box, as they would change nothing there.)
 
 A course is one line until you press it, showing its credits and grade. A new course opens by itself.
 
-Each component is one line, under the column names, on a phone too. **Total Weight** turns green when your components add up to 100%, and red if they go over. The **⋯** button on a component lets you move it to another group, give it a due date or **Delete** it.
+Each component is one line, under the column names, on a phone too. **Total Weight** turns green when your components add up to 100%, and red if they go over. The **⋯** button on a component lets you change its **Category**, give it a due date or **Delete** it.
+
+To move everything under a heading at once, such as **Others** to **Assignments**, press the heading (it has a small arrow) and choose another category. If that category already has components, the two are joined. You can undo it for 8 seconds.
 
 ### Only the best marks count
 
 If your teacher counts only some of them, such as the best 3 of 4 quizzes:
 
-1. Add at least 2 components to the group. **Count** then appears beside the group's name; set it to **Best 3**. (On the narrowest phones the word "Count" is left out.)
-2. Type **Weight % for the group**: what all the counted ones are worth together. It starts as the sum of the weights you had.
+1. Add at least 2 components to the category. **Count** then appears beside the category's name; set it to **Best 3**. (On the narrowest phones the word "Count" is left out.)
+2. Type **Weight % for the category**: what all the counted ones are worth together. It starts as the sum of the weights you had.
 
-Each of the 3 places is then worth a third of that weight. The highest percentages count (on a tie, the one higher up), and the rest say **Not counted**. The components' own weights are kept, and come back if you set **Count** to **All**.
+Each of the 3 places is then worth a third of that weight. The highest percentages count (on a tie, the one higher up), and the rest say **Not counted**. The components' own weights are kept, and come back if you set **Count** to **All**. If any of them has no weight of its own, the category's weight is shared equally between them instead, so **Total Weight** stays the same. (You can undo that for 8 seconds.)
+
+When you change a whole category from its heading, a category that already has components or a best-of keeps its own setting. An empty one takes the best-of along.
 
 ### Retaken courses
 
@@ -98,7 +102,7 @@ The tracker starts with BRAC University's scale, shown [below](#how-the-grades-a
 
 ### Reuse or share a course's setup
 
-On a course with components, open its **⋯** menu and click **Copy setup**. A setup is the course name, credits, components (name, group, Out of, weight) and best-of.
+On a course with components, open its **⋯** menu and click **Copy setup**. A setup is the course name, credits, components (name, category, Out of, weight) and best-of.
 
 - **Add it to your tracker:** choose a semester and click **Add course** for a new course with no marks. Due dates are not copied.
 - **Link for classmates:** click **Copy link** and send it. Tick **Include due dates** if you want them in it. Whoever opens it sees a preview, and nothing is added until they click **Add**.
@@ -107,14 +111,14 @@ On a course with components, open its **⋯** menu and click **Copy setup**. A s
 
 ### What you need for a grade
 
-Each course with marks entered by component has a **Target grade** box. It starts at A-.
+Each course with marks entered by component has a **Target grade** box. It starts at A.
 
 1. Pick the grade you want.
-2. Read the line under it, such as `You need 78.4% on the remaining 40% to get an A-.`
+2. Read the line under it, such as `You need 78.4% on the remaining 40% to get an A.`
 
 - It changes as you type your marks.
 - If one component is left, it also shows the marks you need, such as `33.5 out of 40`.
-- With a best-of group, it assumes the same percentage on everything still unmarked, including a spare quiz that could replace a lower mark.
+- With a best-of category, it assumes the same percentage on everything still unmarked, including a spare quiz that could replace a lower mark.
 - If your weights add up to less than 100%, the rest is counted as work you have not added yet.
 - Your choice is saved with the course.
 
@@ -205,7 +209,7 @@ Your grades are saved only in the browser you use. Clearing the browser's data d
 - **Menu**, then **Export Data**, saves a backup file with your semesters, courses, retake ticks, target grades and grading scale.
 - A reminder appears at the bottom if your grades changed and your last export was 30 days ago (or, if you never exported, 7 days after your first change). **Later** hides it for 7 days.
 - **Import grades**, then **Import Data**, loads that file, on this device or another one. It replaces what is in the tracker, including the grading scale: a file without one means the BRAC University scale.
-- A backup, or saved data, that uses retake ticks, your own scale, best-of, due dates, a chosen target grade or a group you picked yourself cannot be opened by an older copy of the tracker. Reload the page to get the latest version.
+- A backup, or saved data, that uses retake ticks, your own scale, best-of, due dates, a chosen target grade or a category you picked yourself cannot be opened by an older copy of the tracker. Reload the page to get the latest version.
 
 ### Use it offline and on your home screen
 
@@ -226,7 +230,7 @@ When the tracker has been updated, a bar says **A new version is ready.** Click 
 - Your grades and grade sheet are never uploaded. The PDF is read inside your browser.
 - Your name and student ID on the grade sheet are not saved.
 - There are no accounts, ads or tracking.
-- A shared course link holds the course name, credits, component names, groups, Out of, weights, best-of and, only if you tick it, due dates. It never holds scores, bonus marks, grades, targets, semesters or retake ticks. Check the names you typed before sharing: anyone with the link can read them. The setup is after the `#`, which your browser does not send to the website.
+- A shared course link holds the course name, credits, component names, categories, Out of, weights, best-of and, only if you tick it, due dates. It never holds scores, bonus marks, grades, targets, semesters or retake ticks. Check the names you typed before sharing: anyone with the link can read them. The setup is after the `#`, which your browser does not send to the website.
 - The copy kept for offline use holds only the tracker's own files, never your grades.
 - The optional add-on never sees your password. It only passes your grade sheet PDF from the Connect tab to the tracker tab. [Details](extension/README.md#privacy).
 
@@ -234,7 +238,7 @@ When the tracker has been updated, a bar says **A new version is ready.** Click 
 
 1. Each component with a score counts by its weight. Example: 8 out of 10 with a weight of 20 gives 16 of 20.
 2. The course percentage uses **only the components that have scores so far**, so it is an estimate until the course ends. Bonus marks are then added.
-   - In a best-of group, each of the N places is worth the group weight divided by N. Only the N highest scored marks fill them; empty places count as work still to do. The whole group weight counts towards Total Weight.
+   - In a best-of category, each of the N places is worth the category weight divided by N. Only the N highest scored marks fill them; empty places count as work still to do. The whole category weight counts towards Total Weight.
 3. The percentage becomes grade points using your grading scale, which starts as the table below.
 4. CGPA is the average of the grade points, with each course counted by its credits. Courses without marks are left out, and so are courses ticked as retaken, in both semester and overall CGPA.
 
@@ -302,6 +306,7 @@ The service worker is not used on `localhost` or `127.0.0.1`, so you never see s
 | `js/bar.js` | The bar along the bottom |
 | `js/boxes.js` | Remembers which boxes are open |
 | `js/menu.js` | The buttons that open a small panel |
+| `js/pack.js` | Packs the two columns of courses without gaps |
 | `js/theme.js` | The dark and light themes. The colours themselves are in `styles.css` |
 | `js/print.js` | The printable summary |
 | `js/report-dialog.js` | The Report a problem dialog |
