@@ -60,7 +60,7 @@ test('the rearrange button says what it does', () => {
     assert.equal(button.textContent.trim(), 'Rearrange');
     assert.ok(!a.q('#semesters-container').classList.contains('rearranging'));
     a.rearrange();
-    assert.equal(button.textContent.trim(), 'Done');
+    assert.equal(button.textContent.trim(), 'Done rearranging');
     assert.ok(a.q('#semesters-container').classList.contains('rearranging'));
     // Locked buttons are taken out of the page's tab order by CSS
     const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
@@ -171,7 +171,7 @@ test('search and rearranging do not overlap', () => {
     // An empty search leaves it on
     a.rearrange();
     a.search('  ');
-    assert.equal(a.q('#toggle-lock-btn').textContent.trim(), 'Done');
+    assert.equal(a.q('#toggle-lock-btn').textContent.trim(), 'Done rearranging');
 });
 
 test('search results are announced from a region that is never hidden', () => {
@@ -187,7 +187,7 @@ test('collapsing: state, counts, the all button, reload, and no export', () => {
     const a = boot(THREE());
     const button = a.semesterEls()[0].querySelector('.collapse-btn');
     const body = a.d.getElementById(button.getAttribute('aria-controls'));
-    assert.ok(body.contains(a.card('AAA1')) && body.querySelector('.add-course-btn') && body.querySelector('.delete-semester-btn'));
+    assert.ok(body.contains(a.card('AAA1')) && body.querySelector('.add-course-btn') && !body.querySelector('.delete-semester-btn'));
     assert.ok(!body.id.startsWith('semester-'));
     assert.equal(button.getAttribute('aria-expanded'), 'true');
     button.click();
@@ -222,7 +222,7 @@ test('collapsing: state, counts, the all button, reload, and no export', () => {
 
     const b = boot(a.w.localStorage.getItem('gradeTrackerState'), { collapsed: a.collapsed() });
     assert.deepEqual([0, 1, 2, 3].map(b.isCollapsed), [true, false, true, false]);
-    assert.equal(boot(null).q('#collapse-all-btn').classList.contains('hidden'), true);
+    assert.equal(boot(null).q('#list-tools').classList.contains('hidden'), true);
 });
 
 test('a stored collapse list that does not fit is ignored', () => {
@@ -281,25 +281,31 @@ test('filter buttons say which is pressed', () => {
 
 test('focus after delete and undo', () => {
     const a = boot(THREE());
-    const remove = selector => { const b = a.q(selector); b.focus(); b.click(); };
+    const remove = (opener, selector) => {
+        a.q(opener).click();
+        const b = a.q(selector);
+        b.focus();
+        b.click();
+    };
     const undo = () => a.q('.notification-undo').click();
 
-    remove('.delete-component-btn');
+    remove('.component-more-btn', '.delete-component-btn');
     assert.equal(a.d.activeElement, a.q('.add-component-btn'));
     undo();
-    assert.equal(a.d.activeElement, a.q('.delete-component-btn'));
+    assert.equal(a.d.activeElement, a.q('.component-more-btn'));
+    assert.ok(a.q('.course-card').classList.contains('open'), 'opened, so that the button can be reached');
 
-    remove('.delete-course-btn');
+    remove('.course-menu-btn', '.delete-course-btn');
     assert.equal(a.d.activeElement, a.q('.add-course-btn'));
     a.toggle(0); // collapsed since the delete
     undo();
     assert.equal(a.isCollapsed(0), false);
-    assert.equal(a.d.activeElement, a.q('.delete-course-btn'));
+    assert.equal(a.d.activeElement, a.q('.course-menu-btn'));
 
-    remove('.delete-semester-btn');
+    remove('.semester-menu-btn', '.delete-semester-btn');
     assert.equal(a.d.activeElement, a.q('#add-semester-btn'));
     undo();
-    assert.equal(a.d.activeElement, a.q('.delete-semester-btn'));
+    assert.equal(a.d.activeElement, a.q('.semester-menu-btn'));
 
     // Focus that was elsewhere is left alone
     a.q('#search-input').focus();

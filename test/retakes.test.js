@@ -121,7 +121,9 @@ test('page: the checkbox, the mark on the card and every total', () => {
     const box = a.qa('.retaken-input')[1];
     assert.equal(box.closest('label').textContent.trim(), "Retaken later (don't count)");
     assert.equal(a.q(`#${box.getAttribute('aria-describedby')}`), a.qa('.retake-note')[1]);
-    assert.ok(!box.closest('.hidden'), 'shown in Quick Add');
+    // The box is on the card of the hinted course only; the other has it behind its menu
+    const rows = () => a.qa('.retake-row').map(row => !row.classList.contains('hidden'));
+    assert.deepEqual(rows(), [false, true], 'shown in Quick Add');
     assert.deepEqual(a.notes(), ['', HINT]);
     assert.equal(box.checked, false, 'never ticked by itself');
     assert.equal(a.q('#overall-cgpa').textContent, '3.00');
@@ -136,8 +138,8 @@ test('page: the checkbox, the mark on the card and every total', () => {
     assert.equal(a.stored().semesters[1].courses[0].retaken, true);
 
     // The same in Detailed, where the card keeps showing its own grade
-    a.qa('.mode-toggle-input')[1].click();
-    assert.ok(!a.qa('.retaken-input')[1].closest('.hidden'));
+    a.qa('.mode-btn')[1].click();
+    assert.deepEqual(rows(), [false, true]);
     a.tick(1);
     assert.equal(a.stored().version, 2);
     assert.ok(!a.qa('.course-card')[1].classList.contains('not-counted'));
