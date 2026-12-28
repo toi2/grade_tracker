@@ -13,7 +13,7 @@ export const letterFor = (points, scale) => {
 const courseSummary = (course, scale) => {
     const { letter, cgpa } = courseResult(course, scale);
     let note = '';
-    if (course.retaken) note = 'Retaken, not counted';
+    if (course.retaken) note = 'Not counted';
     else if (cgpa === null) note = 'No marks yet';
     else if (!(toNumber(course.credits) > 0)) note = 'No credits, not counted';
     else if (!isFinished(course, cgpa)) note = 'In progress (estimate)';
