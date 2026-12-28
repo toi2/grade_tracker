@@ -7,7 +7,8 @@ import { MAX_BYTES } from './pdf-read.js';
 
 const WAIT = 10 * 60 * 1000; // the add-on gives up after the same time
 
-export const initConnectSync = ({ window, button, importFile, chooseSheet, notify, answerWithin = 1500 }) => {
+// opener gets the focus back from the help: the button itself sits in a menu that has closed
+export const initConnectSync = ({ window, button, opener = button, importFile, chooseSheet, notify, answerWithin = 1500 }) => {
     let waitingUntil = 0;
     let answerTimer = null;
     let help = null;
@@ -22,7 +23,7 @@ export const initConnectSync = ({ window, button, importFile, chooseSheet, notif
     button.addEventListener('click', () => {
         window.clearTimeout(answerTimer);
         answerTimer = window.setTimeout(() => {
-            if (!help?.open) help = openConnectHelp({ window, opener: button, importSheet: chooseSheet });
+            if (!help?.open) help = openConnectHelp({ window, opener, importSheet: chooseSheet });
         }, answerWithin);
         window.postMessage({ channel: 'gt-sync', from: 'page', type: 'start' }, window.location.origin);
     });

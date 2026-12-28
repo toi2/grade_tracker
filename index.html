@@ -5,6 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Interactive Grade Tracker</title>
     <meta name="theme-color" content="#0a0a0a">
+    <!-- Before the first paint, so that the light theme never flashes dark. See js/theme.js -->
+    <script>
+        try {
+            const choice = localStorage.getItem('gradeTrackerTheme');
+            if (choice === 'light' || (choice === 'device' && matchMedia('(prefers-color-scheme: light)').matches)) {
+                document.documentElement.dataset.theme = 'light';
+                document.querySelector('meta[name="theme-color"]').content = '#f4f4f5';
+            }
+        } catch {
+            // Storage is blocked: dark
+        }
+    </script>
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" type="image/png" href="./icons/favicon.png">
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -17,19 +29,61 @@
 <body class="p-3 sm:p-4 md:p-5">
     <div class="max-w-6xl mx-auto">
         <header class="text-center mb-6">
-            <h1 class="text-2xl sm:text-3xl font-bold text-gray-200 mb-2">Interactive Semester Grade Tracker</h1>
-            <p class="text-gray-400 text-sm">Add your semesters and track your courses and CGPA in real-time.</p>
+            <h1 class="text-2xl sm:text-3xl font-bold t-heading mb-2">Interactive Semester Grade Tracker</h1>
+            <p class="t-dim text-sm">Add your semesters and track your courses and CGPA in real-time.</p>
             
             <div class="overall-cgpa">
-                <p class="text-xs font-semibold text-gray-400">Overall CGPA</p>
-                <p class="text-2xl font-bold text-indigo-400" id="overall-cgpa">0.00</p>
+                <p class="text-xs font-semibold t-dim">Overall CGPA</p>
+                <p class="text-2xl font-bold t-accent" id="overall-cgpa">0.00</p>
             </div>
             
+            <div class="toolbar">
+                <div id="import-menu-wrap" class="menu-wrap">
+                    <button type="button" id="import-menu-btn" class="btn-secondary tool-btn" data-menu aria-expanded="false" aria-controls="import-menu">Import grades <span class="fas fa-chevron-down" aria-hidden="true"></span></button>
+                    <div id="import-menu" class="menu hidden">
+                        <button id="import-sheet-btn" type="button" class="menu-item">Import Grade Sheet<small>Your grade sheet PDF</small></button>
+                        <button id="connect-sync-btn" type="button" class="menu-item">Sync from Connect<small>Gets the PDF, with the add-on</small></button>
+                        <button id="import-btn" type="button" class="menu-item">Import Data<small>A backup file you exported</small></button>
+                    </div>
+                </div>
+                <button id="whatif-btn" type="button" class="btn-secondary tool-btn hidden" aria-pressed="false">What-if</button>
+                <div class="menu-wrap">
+                    <button type="button" id="main-menu-btn" class="btn-secondary tool-btn" data-menu aria-expanded="false" aria-controls="main-menu">Menu <span class="fas fa-chevron-down" aria-hidden="true"></span></button>
+                    <div id="main-menu" class="menu hidden">
+                        <div id="list-tools" class="menu-group" role="group" aria-labelledby="tools-heading">
+                            <p class="menu-heading" id="tools-heading">Semesters</p>
+                            <button id="toggle-lock-btn" type="button" class="menu-item">Rearrange</button>
+                            <button id="sort-btn" type="button" class="menu-item">Sort by Date</button>
+                            <button id="collapse-all-btn" type="button" class="menu-item">Collapse all</button>
+                        </div>
+                        <div class="menu-group" role="group" aria-labelledby="settings-heading">
+                            <p class="menu-heading" id="settings-heading">Settings</p>
+                            <button id="scale-btn" type="button" class="menu-item">Grading scale</button>
+                            <label class="theme-field">Theme
+                                <select id="theme-select" class="input-field rounded-lg text-sm">
+                                    <option value="dark">Dark</option>
+                                    <option value="light">Light</option>
+                                    <option value="device">Match device</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="menu-group" role="group" aria-labelledby="keep-heading">
+                            <p class="menu-heading" id="keep-heading">Save and help</p>
+                            <button id="export-btn" type="button" class="menu-item">Export Data<small>Saves a backup file</small></button>
+                            <button id="print-btn" type="button" class="menu-item">Print summary</button>
+                            <button id="report-btn" type="button" class="menu-item">Report a problem</button>
+                        </div>
+                    </div>
+                </div>
+                <input type="file" id="sheet-file" class="file-input" accept=".pdf,application/pdf" aria-label="Grade sheet PDF">
+                <input type="file" id="import-file" class="file-input" accept=".json" aria-label="Grade tracker file">
+            </div>
+
             <!-- Search Container -->
-            <div class="search-container mt-4">
+            <div class="search-container hidden">
                 <div class="relative">
-                    <input type="text" id="search-input" aria-label="Search courses or semesters" placeholder="Search courses or semesters..." class="w-full pl-3 pr-9 py-2 bg-[#141414] border border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 text-gray-200 text-sm">
-                    <button id="search-btn" type="button" aria-label="Search" class="absolute right-2 top-2 text-gray-400 hover:text-indigo-400">
+                    <input type="text" id="search-input" aria-label="Search courses or semesters" placeholder="Search courses or semesters..." class="w-full pl-3 pr-9 py-2 rounded-lg focus:outline-none text-sm">
+                    <button id="search-btn" type="button" aria-label="Search" class="absolute right-2 top-2 icon-btn">
                         <i class="fas fa-search text-sm" aria-hidden="true"></i>
                     </button>
                 </div>
@@ -44,47 +98,37 @@
                     <span role="status">
                         <span id="results-summary" class="hidden">Found <span id="results-count">0</span> results for "<span id="search-term"></span>"</span>
                     </span>
-                    <button id="clear-search" class="text-indigo-400 hover:text-indigo-300 ml-2 text-sm hidden">Clear search</button>
+                    <button id="clear-search" class="text-link ml-2 text-sm hidden">Clear search</button>
                 </div>
-            </div>
-            
-            <div class="mt-3 flex flex-wrap justify-center gap-2.5">
-                <button id="sort-btn" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 text-sm">
-                    <i class="fas fa-sort text-xs" aria-hidden="true"></i>
-                    <span>Sort by Date</span>
-                </button>
-                <button id="collapse-all-btn" type="button" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow text-sm hidden">Collapse all</button>
-                <button id="scale-btn" type="button" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow text-sm">Grading scale</button>
-                <button id="toggle-lock-btn" class="font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 transition-colors duration-300 bg-indigo-600 text-white text-sm">
-                    <i class="fas fa-lock lock-indicator text-xs" aria-hidden="true"></i>
-                    <span>Rearrange</span>
-                </button>
-            </div>
-            
-            <div class="import-export-container">
-                <button id="export-btn" class="btn-success font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 text-sm">
-                    <i class="fas fa-download text-xs" aria-hidden="true"></i>
-                    <span>Export Data</span>
-                </button>
-                <button id="import-btn" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 text-sm">
-                    <i class="fas fa-upload text-xs" aria-hidden="true"></i>
-                    <span>Import Data</span>
-                </button>
-                <input type="file" id="import-file" class="file-input" accept=".json" aria-label="Grade tracker file">
-                <button id="import-sheet-btn" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 text-sm">
-                    <i class="fas fa-book-open text-xs" aria-hidden="true"></i>
-                    <span>Import Grade Sheet</span>
-                </button>
-                <input type="file" id="sheet-file" class="file-input" accept=".pdf,application/pdf" aria-label="Grade sheet PDF">
-                <button id="connect-sync-btn" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 text-sm">
-                    <i class="fas fa-download text-xs" aria-hidden="true"></i>
-                    <span>Sync from Connect</span>
-                </button>
             </div>
         </header>
 
-        <section id="insights" class="insights hidden" aria-label="Planner and trend">
-            <details class="insight-card" open>
+        <div class="sticky-bars">
+        <section id="whatif-bar" class="whatif-bar hidden" aria-label="What-if grades">
+            <dl class="whatif-figures" aria-live="polite">
+                <div><dt>Real CGPA</dt><dd id="whatif-real"></dd></div>
+                <div class="whatif-pretend"><dt>What-if CGPA</dt><dd id="whatif-cgpa"></dd></div>
+            </dl>
+            <div class="whatif-actions">
+                <button id="whatif-reset" type="button" class="btn-secondary">Reset</button>
+                <button id="whatif-done" type="button" class="btn-primary">Done</button>
+            </div>
+            <p class="whatif-hint">Pick a grade on any course. Nothing here is saved.</p>
+        </section>
+        <section id="rearrange-bar" class="rearrange-bar hidden" aria-label="Rearranging">
+            <p>Move with the arrows, or drag.</p>
+            <button id="rearrange-done" type="button" class="btn-primary">Done</button>
+        </section>
+        </div>
+
+        <section id="insights" class="insights hidden" aria-label="Deadlines, planner, trend and progress">
+            <details id="coming-box" class="insight-card coming-card hidden" data-box="coming" open>
+                <summary>Coming up</summary>
+                <ul id="coming-list" class="coming-list"></ul>
+                <button id="coming-more" type="button" class="coming-more btn-secondary hidden">Show all</button>
+            </details>
+
+            <details class="insight-card planner-card" data-box="planner">
                 <summary>CGPA planner</summary>
                 <div class="planner-fields">
                     <label class="planner-field" for="planner-goal">Goal CGPA
@@ -99,14 +143,14 @@
                 <p id="planner-hint" class="insight-note">Credits still to take should not include courses that already have marks in the tracker.</p>
             </details>
 
-            <details class="insight-card" open>
+            <details class="insight-card trend-card" data-box="trend">
                 <summary>CGPA trend</summary>
                 <p id="trend-counted" class="insight-note"></p>
                 <p id="trend-note" class="insight-note"></p>
                 <div id="trend-figure" class="hidden">
                     <ul class="trend-legend">
-                        <li><svg width="28" height="12" aria-hidden="true"><path d="M0 6H28" stroke="#818cf8" stroke-width="2"/><circle cx="14" cy="6" r="4" fill="#818cf8"/></svg>Overall CGPA</li>
-                        <li><svg width="28" height="12" aria-hidden="true"><path d="M0 6H28" stroke="#d97706" stroke-width="2" stroke-dasharray="6 4"/><path d="M14 1l5 5-5 5-5-5z" fill="#d97706"/></svg>Semester GPA</li>
+                        <li><svg class="key-overall" width="28" height="12" aria-hidden="true"><path d="M0 6H28" stroke="currentColor" stroke-width="2"/><circle cx="14" cy="6" r="4" fill="currentColor"/></svg>Overall CGPA</li>
+                        <li><svg class="key-gpa" width="28" height="12" aria-hidden="true"><path d="M0 6H28" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/><path d="M14 1l5 5-5 5-5-5z" fill="currentColor"/></svg>Semester GPA</li>
                     </ul>
                     <div class="trend-chart">
                         <canvas id="trend-canvas" role="img" aria-label="Line chart of semester GPA and overall CGPA by semester. The same numbers are in the table below."></canvas>
@@ -128,15 +172,28 @@
                     </table>
                 </details>
             </details>
+
+            <details class="insight-card progress-card" data-box="progress">
+                <summary>Degree progress</summary>
+                <div class="planner-fields">
+                    <label class="planner-field" for="progress-total">Total credits your degree needs
+                        <input type="number" id="progress-total" class="input-field" min="0" step="0.5" inputmode="decimal">
+                    </label>
+                </div>
+                <p id="progress-prompt" class="insight-note">Enter the total to see how far you are.</p>
+                <div id="progress-result" class="hidden">
+                    <div id="progress-bar" class="progress-bar" role="progressbar" aria-label="Degree progress" aria-valuemin="0">
+                        <span id="progress-done" class="progress-done"></span><span id="progress-doing" class="progress-doing"></span>
+                    </div>
+                    <p id="progress-text" class="planner-result" aria-live="polite"></p>
+                    <p class="insight-note">Solid is done, striped is in progress.</p>
+                    <button id="progress-fill" type="button" class="progress-fill btn-secondary">Use as “Credits still to take”</button>
+                    <p class="insight-note">Courses that already have marks are left out; finished Fs are added back.</p>
+                </div>
+            </details>
         </section>
 
-        <main id="semesters-container" class="space-y-6 mb-6">
-            <div class="empty-state rounded-lg">
-                <i class="fas fa-book-open text-3xl text-gray-700 mb-3" aria-hidden="true"></i>
-                <h3 class="text-lg font-semibold text-gray-400">No semesters yet</h3>
-                <p class="text-gray-400 text-sm mt-1">Add your first semester to get started</p>
-            </div>
-        </main>
+        <main id="semesters-container" class="space-y-4 mb-4"></main>
 
         <div class="flex flex-col sm:flex-row justify-center items-center gap-3">
             <button id="add-semester-btn" class="btn-primary font-medium py-2 px-5 rounded-lg shadow text-sm">

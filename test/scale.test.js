@@ -284,7 +284,7 @@ test('dialog: saving recalculates, saves and can be undone; unchanged Save does 
     a.open();
     a.type([...FIVE].reverse());
     a.save();
-    assert.deepEqual([a.stored().version, a.stored().scale], [3, FIVE]);
+    assert.deepEqual([a.stored().version, a.stored().scale], [4, FIVE]); // 4 because B+ was chosen above
     assert.equal(overall(), '4.00'); // 4, 5 and 3
     assert.equal(a.qa('.grade-display-letter')[1].textContent, 'A');
     assert.equal(a.qa('.grade-display-cgpa')[1].textContent, '5.0');
@@ -310,7 +310,8 @@ test('dialog: saving recalculates, saves and can be undone; unchanged Save does 
     a.q('.scale-reset').click();
     assert.equal(a.rows().length, 12);
     a.save();
-    assert.equal(a.stored().version, 2);
+    assert.equal(a.stored().version, 4);
+    assert.equal(a.stored().semesters.flatMap(s => s.courses).filter(c => c.target).length, 1, 'only the chosen one');
     assert.equal(overall(), '3.43');
     assert.deepEqual(a.errs, []);
 });
@@ -342,13 +343,13 @@ test('dialog: letters are plain text everywhere', () => {
     assert.equal(a.qa('main i:not(.fas)').length, 0);
 });
 
-test('dialog: says how many Quick Add values would stop counting, before Save', () => {
+test('dialog: says how many typed-in grade points would stop counting, before Save', () => {
     const a = boot({ semesters: TRACKER() });
     a.open();
     a.type([[50, 'A', 3.5, false]]);
-    assert.equal(a.status(), '1 Quick Add value is above the new maximum of 3.5 and will not count.');
+    assert.equal(a.status(), '1 typed-in grade point is above the new maximum of 3.5 and will not count.');
     a.set(a.inputs(0)[2], '2');
-    assert.equal(a.status(), '2 Quick Add values are above the new maximum of 2 and will not count.');
+    assert.equal(a.status(), '2 typed-in grade points are above the new maximum of 2 and will not count.');
     a.set(a.inputs(0)[2], '4');
     assert.equal(a.status(), '');
 });
