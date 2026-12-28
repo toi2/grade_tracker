@@ -46,6 +46,23 @@
     width: 1.125em;
     --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3E%3Cpath d='M144.3 32.04C106.9 31.29 63.7 41.44 18.6 61.29c-11.42 5.026-18.6 16.67-18.6 29.15l0 357.6c0 11.55 11.99 19.55 22.45 14.65c126.3-59.14 219.8 11 223.8 14.01C249.1 478.9 252.5 480 256 480c12.4 0 16-11.38 16-15.98V80.04c0-5.203-2.531-10.08-6.781-13.08C263.3 65.58 216.7 33.35 144.3 32.04zM557.4 61.29c-45.11-19.79-88.48-29.61-125.7-29.26c-72.44 1.312-118.1 33.55-120.9 34.92C306.5 69.96 304 74.83 304 80.04v383.1C304 468.4 307.5 480 320 480c3.484 0 6.938-1.125 9.781-3.328c3.925-3.018 97.44-73.16 223.8-14c10.46 4.896 22.45-3.105 22.45-14.65l.0001-357.6C575.1 77.97 568.8 66.31 557.4 61.29z'/%3E%3C/svg%3E");
 }
+/* Drawn for this app */
+.fa-chevron-down::before {
+    width: 1em;
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E");
+}
+.fa-arrow-up::before {
+    width: 1em;
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 13V3M4 7l4-4 4 4'/%3E%3C/svg%3E");
+}
+.fa-grip::before {
+    width: 1em;
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 2h3v3H4zM9 2h3v3H9zM4 6.5h3v3H4zM9 6.5h3v3H9zM4 11h3v3H4zM9 11h3v3H9z'/%3E%3C/svg%3E");
+}
+.fa-arrow-down::before {
+    width: 1em;
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v10M4 9l4 4 4-4'/%3E%3C/svg%3E");
+}
 
 body {
     background-color: #0a0a0a;
@@ -91,12 +108,12 @@ body {
     transform: translateY(-1px);
 }
 .btn-success {
-    background-color: #059669;
+    background-color: #047857;
     color: white;
     transition: all 0.3s;
 }
 .btn-success:hover {
-    background-color: #047857;
+    background-color: #065f46;
     transform: translateY(-1px);
 }
 .btn-danger {
@@ -166,6 +183,8 @@ body {
     font-weight: 500;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
     z-index: 1000;
+    max-width: calc(100vw - 40px);
+    overflow-wrap: anywhere;
     opacity: 0;
     visibility: hidden;
     transform: translateY(-20px);
@@ -182,7 +201,7 @@ body {
     font-weight: 700;
 }
 .notification.success {
-    background-color: #059669;
+    background-color: #047857;
 }
 .notification.error {
     background-color: #dc2626;
@@ -285,6 +304,9 @@ input:checked + .slider:before {
     margin-top: 8px;
     font-size: 13px;
     color: #a1a1aa;
+}
+.search-results-info.empty {
+    margin-top: 0;
 }
 .semester-header {
     background-color: #0a0a0a;
@@ -468,7 +490,7 @@ input:checked + .slider:before {
     color: #fbbf24;
 }
 .sheet-off .sheet-name, .sheet-off .sheet-details {
-    opacity: 0.55;
+    opacity: 0.75;
 }
 .sheet-check {
     font-size: 13px;
@@ -613,4 +635,194 @@ input:checked + .slider:before {
 }
 .trend-table tbody th {
     font-weight: 400;
+}
+/* Collapsing and rearranging semesters and courses */
+.collapse-btn, .move-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+}
+.move-btn {
+    background-color: #3f3f46;
+    color: white;
+    font-size: 12px;
+}
+.move-btn:hover:enabled {
+    background-color: #52525b;
+}
+.move-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.collapse-btn[aria-expanded="false"] .fas {
+    transform: rotate(-90deg);
+}
+.move-controls {
+    display: none;
+    gap: 4px;
+}
+.rearranging .move-controls {
+    display: inline-flex;
+}
+/* The buttons have a row of their own, so that three fit on the narrowest phone */
+.semester-header {
+    flex-wrap: wrap;
+}
+.semester-move, .course-move {
+    display: none;
+}
+.rearranging .semester-move {
+    display: block;
+    flex-basis: 100%;
+    margin-top: -4px;
+    padding-left: 34px; /* under the name */
+}
+.rearranging .course-move {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+}
+.drag-handle {
+    display: none;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px dashed #71717a;
+    border-radius: 6px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+.drag-handle > * {
+    pointer-events: none;
+}
+/* Also laptops with a touch screen */
+@media (any-pointer: coarse) {
+    .drag-handle {
+        display: inline-flex;
+    }
+}
+/* The semester drop marks, and a collapsed semester as a course's drop target. The
+   attribute outranks its border utilities, which load after this file and hid the marks */
+[id^="semester-"].drag-over-top {
+    border-top: 2px solid #4f46e5;
+}
+[id^="semester-"].drag-over-bottom {
+    border-bottom: 2px solid #4f46e5;
+}
+[id^="semester-"].course-drag-over {
+    border: 2px dashed #4f46e5;
+}
+button:focus-visible, summary:focus-visible, a:focus-visible,
+select:focus-visible, select.input-field:focus-visible,
+.switch input:focus-visible + .slider {
+    outline: 2px solid #a5b4fc;
+    outline-offset: 2px;
+}
+/* Narrow screens, and tablets with their two columns of courses and larger touch text:
+   a component takes two lines, so that nothing is cut off.
+   The doubled classes outrank Tailwind's utilities, which load after this file. */
+@media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) {
+    .component-row.grid {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .component-row > :nth-child(1) {
+        flex: 1 1 calc(100% - 48px);
+        min-width: 0;
+    }
+    /* With the gap, name and delete fill the first line exactly, so the marks wrap */
+    .component-row > :nth-child(5) {
+        order: 1;
+        flex: 0 0 44px;
+    }
+    .component-row > :nth-child(n + 2):nth-child(-n + 4) {
+        order: 2;
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}
+@media (max-width: 639px) {
+    .notification {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        max-width: none;
+    }
+}
+/* The smallest phones: room for a whole "Summer 2025" beside the CGPA */
+@media (max-width: 399px) {
+    input.semester-name {
+        font-size: 16px;
+    }
+}
+/* Touch screens: 16px text stops iOS zooming in on focus, and 40px targets */
+@media (pointer: coarse) {
+    input.input-field, select.input-field, #search-input {
+        font-size: 16px;
+    }
+    button, select, summary, input:not([type="file"]):not(.mode-toggle-input) {
+        min-width: 40px;
+        min-height: 40px;
+    }
+    summary {
+        padding-block: 8px;
+    }
+    .rearranging .semester-move {
+        padding-left: 48px;
+    }
+    .collapse-btn, .move-btn {
+        width: 40px;
+        height: 40px;
+    }
+    .sheet-course-check, .sheet-semester-check {
+        width: 40px;
+        height: 40px;
+    }
+    /* The switch keeps its look inside a taller target */
+    .switch {
+        height: 40px;
+    }
+    .slider {
+        top: 9px;
+        bottom: 9px;
+    }
+    input.component-score, input.component-outof, input.component-weight {
+        padding-inline: 2px;
+    }
+    #search-input {
+        padding-right: 44px;
+    }
+    #search-btn {
+        top: 50%;
+        right: 0;
+        transform: translateY(-50%);
+    }
+}
+@media (pointer: coarse) and (min-width: 1024px) {
+    /* Room for the delete button in the last column */
+    .component-row.grid {
+        grid-template-columns: repeat(11, minmax(0, 1fr)) auto;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+/* A collapsed semester is only its header, so no divider below it */
+.semester-header:has(.collapse-btn[aria-expanded="false"]) {
+    border-bottom: 0;
+    margin-bottom: 0;
+    padding-bottom: 0;
 }
