@@ -52,7 +52,7 @@ test('bad data throws', () => {
         '[{"courses":[{"name":{}}]}]', '{"version":2}', '{"version":1,"semesters":[]}', '{"semesters":[]}']) {
         assert.throws(() => parseData(bad), undefined, bad);
     }
-    assert.throws(() => parseData('{"version":4,"semesters":[]}'), NewerVersionError);
+    assert.throws(() => parseData('{"version":5,"semesters":[]}'), NewerVersionError);
 });
 
 test('loading does not write; the first save backs up the raw version 1 text once', () => {
@@ -100,7 +100,7 @@ test('unreadable data that cannot be copied is never overwritten', () => {
 });
 
 test('newer version is refused and never overwritten', () => {
-    const newer = '{"version":4,"semesters":[],"extra":1}';
+    const newer = '{"version":5,"semesters":[],"extra":1}';
     const storage = fakeStorage({ [STORAGE_KEY]: newer });
     const store = createStore(storage);
     assert.equal(store.load().error, MESSAGES.newer);
@@ -113,9 +113,9 @@ test('newer data written after loading (another tab) is not overwritten', () => 
     const storage = fakeStorage();
     const store = createStore(storage);
     store.load();
-    storage.data.set(STORAGE_KEY, '{"version":4}');
+    storage.data.set(STORAGE_KEY, '{"version":5}');
     assert.equal(store.save([]).ok, false);
-    assert.equal(storage.data.get(STORAGE_KEY), '{"version":4}');
+    assert.equal(storage.data.get(STORAGE_KEY), '{"version":5}');
 });
 
 test('full storage returns a message instead of throwing', () => {

@@ -91,7 +91,8 @@ test('weight totals and chart categories', () => {
     const names = ['Assignment 1', 'Quiz', 'Midterm', 'Final', 'Exam 2', 'Participation', 'Attendance', 'Lab'];
     const summary = weightSummary([...names.map(name => component('', '', '10', name)), component('1', '1', '', 'Quiz')]);
     assert.equal(summary.totalWeight, 80);
-    assert.deepEqual(summary.categories, { Assignments: 10, Quizzes: 10, Exams: 30, Participation: 20, Other: 10 });
+    assert.deepEqual(summary.categories,
+        { Quizzes: 10, Assignments: 10, Labs: 10, Midterm: 10, Final: 10, Attendance: 20, Other: 10 });
 });
 
 test('semester sort: newest first, unnamed years last and in place', () => {

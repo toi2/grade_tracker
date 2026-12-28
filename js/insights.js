@@ -3,17 +3,31 @@
 
 import { cgpaTotals, formatCGPA, formatPoints, GRADE_SCALE, maxPoints, semesterSortValue, toNumber } from './grades.js';
 import { planNeed, trendPoints } from './planner.js';
+import { themeColor } from './theme.js';
 
 // The planner's two boxes are kept apart from the grades, which this file never writes
 export const PLANNER_KEY = 'gradeTrackerPlanner';
 
 // Told apart by line style and marker shape as well as colour (see the legend in index.html)
 const SERIES = [
-    { key: 'overall', label: 'Overall CGPA', creditsKey: 'totalCredits', color: '#818cf8', dash: [], point: 'circle', radius: 4 },
-    { key: 'gpa', label: 'Semester GPA', creditsKey: 'credits', color: '#d97706', dash: [6, 4], point: 'rectRot', radius: 5 }
+    { key: 'overall', label: 'Overall CGPA', creditsKey: 'totalCredits', color: 'chart-overall', dash: [], point: 'circle', radius: 4 },
+    { key: 'gpa', label: 'Semester GPA', creditsKey: 'credits', color: 'chart-gpa', dash: [6, 4], point: 'rectRot', radius: 5 }
 ];
-const TEXT = '#a1a1aa';
-const GRID = '#2d2d2d';
+
+// The degree box shares the planner's key, so a write keeps what the other one stored
+export const savePlanner = (storage, values) => {
+    let saved = null;
+    try {
+        saved = JSON.parse(storage.getItem(PLANNER_KEY));
+    } catch {
+        // Nothing usable saved: start again
+    }
+    try {
+        storage.setItem(PLANNER_KEY, JSON.stringify({ ...saved, ...values }));
+    } catch {
+        // The boxes still work; they are just not remembered
+    }
+};
 
 const validGoal = (text, scale) => toNumber(text) >= 0 && toNumber(text) <= maxPoints(scale);
 const validFurther = (text) => toNumber(text) > 0 && Number.isFinite(toNumber(text));
@@ -65,7 +79,7 @@ const crosshair = {
         if (!active) return;
         const { ctx, chartArea } = chart;
         ctx.save();
-        ctx.strokeStyle = '#52525b';
+        ctx.strokeStyle = themeColor(chart.canvas.ownerDocument.defaultView, 'chart-cross');
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(active.element.x, chartArea.top);
@@ -81,7 +95,8 @@ const tickStep = (top) => {
     return unit * [1, 2, 5, 10].find(size => size * unit >= top / 10 - 1e-9);
 };
 
-// Returns update(semesters, scale), to be called after every change
+// Returns update(semesters, scale), to be called after every change. update.retheme redraws the
+// chart after the theme has changed.
 export const initInsights = ({ window, storage, Chart }) => {
     const { document } = window;
     const byId = (id) => document.getElementById(id);
@@ -120,11 +135,7 @@ export const initInsights = ({ window, storage, Chart }) => {
     };
 
     [goalInput, furtherInput].forEach(input => input.addEventListener('input', () => {
-        try {
-            storage.setItem(PLANNER_KEY, JSON.stringify({ goal: goalInput.value, credits: furtherInput.value }));
-        } catch {
-            // The boxes still work; they are just not remembered
-        }
+        savePlanner(storage, { goal: goalInput.value, credits: furtherInput.value });
         showPlan();
     }));
 
@@ -132,14 +143,11 @@ export const initInsights = ({ window, storage, Chart }) => {
     const datasets = SERIES.map(series => ({
         label: series.label,
         data: [],
-        borderColor: series.color,
-        backgroundColor: series.color,
         borderDash: series.dash,
         borderWidth: 2,
         pointStyle: series.point,
         pointRadius: series.radius,
         pointHoverRadius: series.radius + 2,
-        pointBorderColor: '#1a1a1a',
         pointBorderWidth: 1,
         clip: false
     }));
@@ -158,6 +166,7 @@ export const initInsights = ({ window, storage, Chart }) => {
             plugins: {
                 legend: { display: false }, // drawn in index.html, with the line styles
                 tooltip: {
+                    backgroundColor: themeColor(window, 'chart-tip'),
                     usePointStyle: true,
                     callbacks: {
                         title: (items) => points[items[0].dataIndex].name || 'Unnamed semester',
@@ -172,7 +181,20 @@ export const initInsights = ({ window, storage, Chart }) => {
         }
     });
 
+    // The theme's colours, put on before every draw
+    const paint = () => {
+        SERIES.forEach((series, index) => {
+            const color = themeColor(window, series.color);
+            Object.assign(datasets[index], {
+                borderColor: color, backgroundColor: color, pointBorderColor: themeColor(window, 'panel')
+            });
+        });
+    };
+
     const drawChart = () => {
+        paint();
+        const text = themeColor(window, 'chart-text');
+        const grid = themeColor(window, 'chart-grid');
         const labels = points.map(point => axisLabel(point.name));
         SERIES.forEach((series, index) => {
             datasets[index].data = points.map(point => point[series.key]);
@@ -182,13 +204,13 @@ export const initInsights = ({ window, storage, Chart }) => {
         const stepSize = tickStep(max);
         const min = Math.max(0, Math.min(max - stepSize, Math.floor((lowest - stepSize * 0.4) / stepSize) * stepSize));
         const scales = {
-            x: { offset: true, grid: { display: false }, ticks: { color: TEXT, font: { size: 11 } } },
+            x: { offset: true, grid: { display: false }, ticks: { color: text, font: { size: 11 } } },
             y: {
                 min,
                 max,
-                grid: { color: GRID },
+                grid: { color: grid },
                 border: { display: false },
-                ticks: { color: TEXT, font: { size: 11 }, stepSize, callback: (value) => formatPoints(Number(value.toFixed(6))) }
+                ticks: { color: text, font: { size: 11 }, stepSize, callback: (value) => formatPoints(Number(value.toFixed(6))) }
             }
         };
         if (!chart) {
@@ -197,9 +219,12 @@ export const initInsights = ({ window, storage, Chart }) => {
         }
         chart.data.labels = labels;
         if (chart.options) {
-            const { y } = chart.options.scales;
+            const { x, y } = chart.options.scales;
             Object.assign(y, { min, max });
             y.ticks.stepSize = stepSize;
+            x.ticks.color = y.ticks.color = text;
+            y.grid.color = grid;
+            chart.options.plugins.tooltip.backgroundColor = themeColor(window, 'chart-tip');
         }
         chart.update();
     };
@@ -243,7 +268,7 @@ export const initInsights = ({ window, storage, Chart }) => {
         if (charted) drawChart();
     };
 
-    return (semesters, newScale) => {
+    const update = (semesters, newScale) => {
         scale = newScale;
         goalInput.max = String(maxPoints(scale));
         if (!restored) restore();
@@ -253,4 +278,9 @@ export const initInsights = ({ window, storage, Chart }) => {
         showPlan();
         showTrend();
     };
+    update.retheme = () => {
+        drawn = null;
+        showTrend();
+    };
+    return update;
 };

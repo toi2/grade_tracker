@@ -4,7 +4,7 @@ An optional browser add-on for the [Grade Tracker](https://toi2.github.io/grade_
 
 ## What it does
 
-1. You click **Sync from Connect** in the tracker.
+1. In the tracker you click **Import grades**, then **Sync from Connect**.
 2. The add-on opens your grade sheet page on Connect in a new tab.
 3. You sign in on Connect's own page if asked. If you land somewhere else, such as the dashboard, a small box in the corner links to your grade sheet.
 4. When Connect loads your grade sheet, the add-on takes a copy of that PDF, gives it to the tracker tab and brings that tab forward.
@@ -17,7 +17,7 @@ It does not click or type anything on Connect for you. A sync you have started i
 | Permission | Why |
 |---|---|
 | Run on `connect.bracu.ac.bd` | To notice the grade sheet PDF when Connect loads it, and to show the box with the link |
-| Run on `toi2.github.io/grade_tracker/` | To receive your click on **Sync from Connect** and hand the PDF back |
+| Run on `toi2.github.io/grade_tracker/` | To receive your click on **Sync from Connect** (under **Import grades**) and hand the PDF back |
 | Storage | To remember, in memory only, which two tabs are syncing and until when |
 
 Your browser may word the first two as "access your data for" those sites. The add-on has no permission to read cookies or passwords, to watch your web traffic, or to run on other sites. The development builds can also run on `localhost` and `127.0.0.1`.

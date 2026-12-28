@@ -3,8 +3,9 @@
 // except the value of the control the user just changed.
 
 import {
-    averageCGPA, compareSemesters, courseResult, formatCGPA, formatPoints, GRADE_SCALE, isDefaultScale, maxPoints,
-    retakeHints, targetNeed, toNumber, weightSummary
+    averageCGPA, bestGroups, compareSemesters, courseResult, DEFAULT_TARGET, formatCGPA, formatPoints, GRADE_SCALE,
+    GROUPS, inferGroup, isDefaultScale, isMarked, maxPoints, retakeHints, targetIn, targetNeed, toNumber,
+    weightSummary
 } from './grades.js';
 import { createStore, exportText, parseData, NewerVersionError } from './store.js';
 import { GradeSheetError, mergeSemesters, parseGradeSheet, planImport } from './gradesheet.js';
@@ -13,20 +14,18 @@ import { openSheetDialog } from './sheet-dialog.js';
 import { openScaleDialog } from './scale-dialog.js';
 import { initConnectSync } from './connect-sync.js';
 import { initInsights } from './insights.js';
+import { initProgress, isFinished } from './progress.js';
+import { dueText, initDeadlines } from './deadlines.js';
+import { initWhatIf } from './whatif.js';
+import { openCopyDialog, initSharedLinks } from './share-dialog.js';
+import { initBackup } from './backup.js';
+import { initBoxes } from './boxes.js';
+import { initTheme, themeColor } from './theme.js';
+import { initPrint, letterFor } from './print.js';
+import { initMenus } from './menu.js';
+import { openReportDialog } from './report-dialog.js';
 
-const CHART_COLORS = [
-    'rgba(79, 70, 229, 0.7)', 'rgba(96, 165, 250, 0.7)', 'rgba(52, 211, 153, 0.7)',
-    'rgba(251, 191, 36, 0.7)', 'rgba(248, 113, 113, 0.7)', 'rgba(167, 139, 250, 0.7)'
-];
-
-const DEFAULT_TARGET = 'A-';
-
-// The target if the scale has that letter; otherwise A-, or else the third row
-const targetIn = (scale, target) => {
-    const letters = scale.map(row => row[1]);
-    return [target, DEFAULT_TARGET].find(letter => letters.includes(letter)) ?? letters[Math.min(2, letters.length - 1)];
-};
-
+const MAX_BEST = 10;
 // Which semesters are collapsed: cosmetic, so kept apart from the grades and never exported
 export const COLLAPSED_KEY = 'gradeTrackerCollapsed';
 
@@ -44,9 +43,23 @@ const targetSentence = (answer, target) => {
         const problem = answer.negative ? 'A weight is below 0.' : `Your weights add up to ${short(answer.totalWeight)}%.`;
         return `${problem} Fix the weights so they total 100% or less to see what you need.`;
     }
+    // Unmarked rows that can only replace a best-of mark which already counts
+    const spares = (answer.items ?? []).map(name => name.trim() || 'the unmarked item');
+    const listed = spares.length > 3 ? `${spares.length} unmarked items`
+        : spares.length > 1 ? `${spares.slice(0, -1).join(', ')} and ${spares.at(-1)}` : spares[0];
     if (answer.status === 'final') {
         const result = `All marks are in: your ${answer.percent.toFixed(2)}%`;
         return `${result} is ${answer.met ? '' : 'not '}enough for ${grade}.`;
+    }
+
+    if (answer.remaining === 0) {
+        const on = spares.length > 1 && spares.length <= 3 ? `each of ${listed}` : listed;
+        if (answer.status === 'secured') return `You have already secured ${grade}: even 0% on ${on} is enough.`;
+        if (answer.status === 'impossible') {
+            return `${article === 'an' ? 'An' : 'A'} ${target} is not possible, even with 100% on ${on}.`;
+        }
+        const marks = answer.marks ? ` (${answer.marks.score} out of ${answer.marks.outOf})` : '';
+        return `You need ${answer.need}% on ${on}${marks} to get ${grade}.`;
     }
 
     let rest = `the remaining ${short(answer.remaining)}%`;
@@ -55,6 +68,7 @@ const targetSentence = (answer, target) => {
             ? " (which you haven't added yet)"
             : ` (including ${short(answer.missing)}% you haven't added yet)`;
     }
+    if (spares.length) rest += ` and on ${listed}`;
     if (answer.status === 'secured') return `You have already secured ${grade}: even 0% on ${rest} is enough.`;
     if (answer.status === 'impossible') {
         return `${article === 'an' ? 'An' : 'A'} ${target} is not possible: you would need ${answer.need}% on ${rest}.`;
@@ -67,9 +81,10 @@ const targetSentence = (answer, target) => {
 };
 
 const EMPTY_STATE = `
-    <i class="fas fa-book-open text-3xl text-gray-700 mb-3" aria-hidden="true"></i>
-    <h3 class="text-lg font-semibold text-gray-400">No semesters yet</h3>
-    <p class="text-gray-400 text-sm mt-1">Add your first semester to get started</p>
+    <i class="fas fa-book-open text-3xl t-faint mb-3" aria-hidden="true"></i>
+    <h3 class="text-lg font-semibold t-dim">No semesters yet</h3>
+    <p class="t-dim text-sm mt-1">Bring in your grades, or start your first semester.</p>
+    <div class="empty-actions"></div>
 `;
 
 // Shown only while rearranging (see styles.css). The grip is for fingers; the buttons are
@@ -88,116 +103,173 @@ const semesterTemplate = (semesterId) => `
             <span class="fas fa-chevron-down" aria-hidden="true"></span>
         </button>
         <div class="flex-1 min-w-0">
-            <input type="text" aria-label="Semester name" class="semester-name text-xl font-bold text-gray-200 bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent focus:border-indigo-500 transition-all" placeholder="Semester Name">
-            <p class="course-count text-xs text-gray-400 hidden"></p>
+            <input type="text" aria-label="Semester name" class="semester-name name-input text-xl font-bold bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent transition-all" placeholder="Semester Name">
+            <p class="course-count text-xs t-dim hidden"></p>
         </div>
         <div class="text-right shrink-0">
-            <p class="text-xs text-gray-400">Semester CGPA</p>
+            <p class="text-xs t-dim">Semester CGPA</p>
             <p class="text-2xl font-bold semester-cgpa">0.00</p>
+            <p class="whatif-semester hidden">What-if <span></span></p>
+        </div>
+        <div class="menu-wrap">
+            <button type="button" class="more-btn semester-menu-btn" data-menu aria-expanded="false" aria-controls="menu-${semesterId}">&#8943;</button>
+            <div id="menu-${semesterId}" class="menu hidden">
+                <button type="button" class="delete-semester-btn menu-item btn-danger">Delete semester</button>
+            </div>
         </div>
         <div class="semester-move">${MOVE_CONTROLS}</div>
     </div>
     <div id="body-${semesterId}" class="semester-body">
-        <div id="courses-${semesterId}" class="courses-container grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4 mb-3">
+        <div id="courses-${semesterId}" class="courses-container grid grid-cols-1 md:grid-cols-2 gap-2">
         </div>
-        <div class="flex justify-end mt-3 space-x-2">
-            <button class="add-course-btn btn-secondary text-xs font-medium py-1.5 px-3 rounded-md">Add Course</button>
-            <button class="delete-semester-btn btn-danger text-xs font-medium py-1.5 px-3 rounded-md">Delete</button>
+        <div class="flex justify-end mt-2">
+            <button type="button" class="add-course-btn btn-secondary text-xs font-medium py-1.5 px-3 rounded-md">Add Course</button>
         </div>
     </div>
 `;
 
+// Closed, a course is the first line alone: the toggle holds its summary. Open, the toggle
+// is just the arrow, and the name can be typed in.
 const courseTemplate = (id) => `
-    <div class="flex justify-between items-start mb-2">
-        <div class="w-full min-w-0">
-            <input type="text" aria-label="Course name" class="course-name text-lg font-bold text-gray-200 bg-transparent w-full focus:outline-none focus:ring-0 border-b-2 border-transparent focus:border-indigo-500 transition-all" placeholder="Course Name">
-            <div class="flex space-x-2 mt-1 items-center text-gray-400">
+    <div class="course-line">
+        <button type="button" class="course-toggle" aria-expanded="false" aria-controls="course-body-${id}">
+            <span class="fas fa-chevron-down" aria-hidden="true"></span>
+            <span class="course-summary">
+                <span class="sum-name"></span>
+                <span class="sum-credits"></span>
+                <span class="sum-grade"></span>
+                <span class="sum-tags"></span>
+            </span>
+        </button>
+        <input type="text" aria-label="Course name" class="course-name name-input text-lg font-bold bg-transparent min-w-0 focus:outline-none focus:ring-0 border-b-2 border-transparent transition-all" placeholder="Course Name">
+        <span class="whatif-row hidden">
+            <label for="whatif-${id}">What if</label>
+            <select id="whatif-${id}" class="whatif-grade input-field text-xs rounded p-1"></select>
+        </span>
+        <div class="course-move">${MOVE_CONTROLS}</div>
+        <div class="menu-wrap course-menu-wrap">
+            <button type="button" class="more-btn course-menu-btn" data-menu aria-expanded="false" aria-controls="course-menu-${id}">&#8943;</button>
+            <div id="course-menu-${id}" class="menu hidden">
+                <button type="button" class="mode-btn menu-item"></button>
+                <button type="button" class="retaken-btn menu-item">Retaken later<small>Don't count this attempt</small></button>
+                <button type="button" class="bonus-btn menu-item">Bonus marks</button>
+                <button type="button" class="copy-setup-btn menu-item">Copy setup<small>Reuse it, or share a link</small></button>
+                <button type="button" class="delete-course-btn menu-item btn-danger">Delete course</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="course-body-${id}" class="course-body hidden">
+        <div class="course-meta">
+            <div class="flex space-x-2 items-center t-dim">
                 <label class="text-xs font-medium" for="credits-${id}">Credits:</label>
                 <input id="credits-${id}" type="number" min="0" step="0.5" inputmode="decimal" class="course-credits input-field w-12 text-xs rounded p-1 text-center">
             </div>
-            <div class="bonus-marks-container">
+            <div class="bonus-marks-container hidden">
                 <label class="bonus-marks-label" for="bonus-${id}">Bonus Marks:</label>
                 <input id="bonus-${id}" type="number" min="0" step="0.5" inputmode="decimal" class="bonus-marks-input input-field w-12 text-xs rounded p-1 text-center">
             </div>
         </div>
-        <button class="delete-course-btn btn-danger text-xs py-1 px-2 rounded-md ml-2">Delete</button>
-    </div>
-    <div class="course-move">${MOVE_CONTROLS}</div>
 
-    <div class="retake-row">
-        <label class="retake-label">
-            <input type="checkbox" class="retaken-input" aria-describedby="retake-note-${id}">
-            Retaken later (don't count)
-        </label>
-        <p id="retake-note-${id}" class="retake-note"></p>
-    </div>
-
-    <div class="mode-toggle">
-        <span class="mode-label">Detailed</span>
-        <label class="switch">
-            <input type="checkbox" class="mode-toggle-input" aria-label="Quick Add">
-            <span class="slider"></span>
-        </label>
-        <span class="mode-label">Quick Add</span>
-    </div>
-
-    <div class="detailed-mode">
-        <div class="flex-grow space-y-2">
-            <div class="component-list space-y-1.5">
-            </div>
-            <button class="add-component-btn btn-secondary text-xs font-medium py-1 px-2 rounded-md w-full">Add Component</button>
+        <div class="retake-row hidden">
+            <label class="retake-label">
+                <input type="checkbox" class="retaken-input" aria-describedby="retake-note-${id}">
+                Retaken later (don't count)
+            </label>
+            <p id="retake-note-${id}" class="retake-note"></p>
         </div>
 
-        <div class="mt-3 border-t border-gray-700 pt-2 grid grid-cols-1 md:grid-cols-2 gap-2 items-center">
-            <div class="text-left">
-                <p class="text-sm font-medium text-gray-300">Course Grade</p>
-                <div class="flex items-baseline space-x-1">
-                    <span class="text-lg font-bold grade-display">0.00%</span>
-                    <span class="text-md font-bold grade-display-letter">N/A</span>
-                    <span class="text-sm font-semibold cgpa-display">(<span class="grade-display-cgpa">0.0</span>)</span>
+        <div class="detailed-mode">
+            <div class="space-y-2">
+                <div class="component-list space-y-1.5">
                 </div>
-                <p class="text-xs font-medium weight-total mt-1">Total Weight: <span class="font-bold">0%</span></p>
+                <div class="add-prompt hidden">
+                    <p id="add-prompt-${id}">Choose a type and press Add.</p>
+                    <button type="button" class="know-grade-btn text-link">I already know my grade</button>
+                </div>
+                <div class="add-row">
+                    <select class="add-group input-field text-xs rounded p-1" aria-label="Group to add to" aria-describedby="add-prompt-${id}"></select>
+                    <button type="button" class="add-component-btn btn-secondary text-xs font-medium py-1 px-3 rounded-md" aria-label="Add component">Add</button>
+                </div>
             </div>
-            <div class="chart-container">
-                <canvas id="chart-${id}" role="img" aria-label="Doughnut chart of this course's weights by category"></canvas>
+
+            <div class="grade-row mt-3 border-t rule pt-2">
+                <div class="min-w-0">
+                    <p class="text-sm font-medium t-soft">Course Grade</p>
+                    <div class="flex flex-wrap items-baseline gap-x-1">
+                        <span class="text-lg font-bold grade-display">0.00%</span>
+                        <span class="text-md font-bold grade-display-letter">N/A</span>
+                        <span class="text-sm font-semibold cgpa-display">(<span class="grade-display-cgpa">0.0</span>)</span>
+                    </div>
+                    <p class="text-xs font-medium weight-total">Total Weight: <span class="font-bold">0%</span></p>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chart-${id}" role="img"></canvas>
+                </div>
+            </div>
+
+            <div class="target-row mt-2">
+                <label class="target-label" for="target-${id}">Target grade</label>
+                <select id="target-${id}" class="target-grade input-field text-xs rounded p-1"></select>
+                <p class="target-result" aria-live="polite"></p>
             </div>
         </div>
 
-        <div class="target-row mt-2">
-            <label class="target-label" for="target-${id}">Target grade</label>
-            <select id="target-${id}" class="target-grade input-field text-xs rounded p-1"></select>
-            <p class="target-result" aria-live="polite"></p>
-        </div>
-    </div>
-
-    <div class="quick-add-mode hidden">
-        <div class="quick-add-panel">
-            <div class="flex items-center space-x-2">
-                <label class="text-xs font-medium" for="cgpa-${id}">Enter Course CGPA:</label>
-                <input id="cgpa-${id}" type="number" step="0.01" min="0" inputmode="decimal" class="manual-cgpa-input input-field w-16 text-xs rounded p-1 text-center">
-                <span class="quick-max text-xs text-gray-400"></span>
+        <div class="quick-add-mode hidden">
+            <div class="quick-add-panel">
+                <div class="flex items-center space-x-2">
+                    <label class="text-xs font-medium" for="cgpa-${id}">Enter Course CGPA:</label>
+                    <input id="cgpa-${id}" type="number" step="0.01" min="0" inputmode="decimal" class="manual-cgpa-input input-field w-16 text-xs rounded p-1 text-center">
+                    <span class="quick-max text-xs t-dim"></span>
+                </div>
             </div>
-            <p class="text-xs text-gray-400 mt-1.5">Use this for previous semesters where you already know your course CGPA</p>
         </div>
     </div>
 `;
 
 const COMPONENT_TEMPLATE = `
-    <div class="col-span-5">
-        <input type="text" placeholder="Name" aria-label="Name" class="component-name input-field w-full text-xs rounded p-1 bg-[#141414]">
+    <div class="name-cell">
+        <input type="text" aria-label="Name" class="component-name input-field w-full text-xs rounded p-1">
     </div>
-    <div class="col-span-2">
-        <input type="number" inputmode="decimal" placeholder="Score" aria-label="Score" min="0" class="component-score input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
+    <div class="mark-cell">
+        <input type="number" inputmode="decimal" aria-label="Score" min="0" class="component-score input-field w-full text-xs rounded p-1 text-center">
     </div>
-    <div class="col-span-2">
-        <input type="number" inputmode="decimal" placeholder="Out Of" aria-label="Out of" min="0" class="component-outof input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
+    <div class="mark-cell">
+        <input type="number" inputmode="decimal" aria-label="Out of" min="0" class="component-outof input-field w-full text-xs rounded p-1 text-center">
     </div>
-    <div class="col-span-2">
-        <input type="number" inputmode="decimal" placeholder="Wt. %" aria-label="Weight %" min="0" max="100" class="component-weight input-field w-full text-xs rounded p-1 text-center bg-[#141414]">
+    <div class="mark-cell weight-cell">
+        <input type="number" inputmode="decimal" aria-label="Weight %" min="0" max="100" class="component-weight input-field w-full text-xs rounded p-1 text-center">
     </div>
-    <div class="col-span-1 text-right">
-        <button class="delete-component-btn btn-danger rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">&ndash;</button>
+    <button type="button" class="more-btn component-more-btn" data-menu aria-expanded="false">&#8943;</button>
+    <p class="component-tags hidden"><span class="due-tag"></span><span class="drop-tag hidden">Not counted</span></p>
+    <div class="component-more hidden" data-inline>
+        <label class="more-field">Group
+            <select class="component-group-select input-field text-xs rounded p-1"></select>
+        </label>
+        <label class="more-field">Due date
+            <input type="date" class="component-due input-field text-xs rounded p-1">
+        </label>
+        <button type="button" class="delete-component-btn btn-danger text-xs font-medium rounded-md">Delete</button>
     </div>
+`;
+
+const GROUP_TEMPLATE = `
+    <div class="group-head">
+        <h4 class="group-title"></h4>
+        <label class="group-count-label"><span class="group-count-word">Count</span>
+            <select class="group-count input-field text-xs rounded p-1"></select>
+        </label>
+    </div>
+    <div class="group-best hidden">
+        <label class="group-weight-label">Weight % for the group
+            <input type="number" inputmode="decimal" min="0" max="100" class="group-weight input-field text-xs rounded p-1 text-center">
+        </label>
+        <p class="group-note"></p>
+    </div>
+    <div class="component-columns" aria-hidden="true">
+        <span>Name</span><span>Score</span><span>Out of</span><span class="weight-cell">Wt %</span>
+    </div>
+    <div class="group-rows"></div>
 `;
 
 // Which state field each control edits
@@ -211,26 +283,36 @@ const COMPONENT_FIELDS = {
     'component-name': 'name',
     'component-score': 'score',
     'component-outof': 'outOf',
-    'component-weight': 'weight'
+    'component-weight': 'weight',
+    'component-due': 'due'
 };
 
-export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
+export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = () => new Date() }) => {
     const { document } = window;
     const byId = (id) => document.getElementById(id);
 
     const semestersContainer = byId('semesters-container');
     const toggleLockBtn = byId('toggle-lock-btn');
+    const rearrangeBar = byId('rearrange-bar');
+    const importMenu = byId('import-menu-wrap');
+    const addSemesterBtn = byId('add-semester-btn');
+    // Where these two live when there are semesters: the empty state borrows them
+    const toolbar = importMenu.parentNode;
+    const addSemesterRow = addSemesterBtn.parentNode;
+    const searchContainer = document.querySelector('.search-container');
     const importFile = byId('import-file');
     const sheetFile = byId('sheet-file');
     const notification = byId('notification');
     const searchInput = byId('search-input');
     const searchResultsInfo = byId('search-results-info');
     const filterOptions = document.querySelectorAll('.filter-option');
-    const lockIndicator = document.querySelector('.lock-indicator');
     const collapseAllBtn = byId('collapse-all-btn');
 
     const store = createStore(storage);
+    initMenus(window);
+    initBoxes({ window, storage });
     const updateInsights = initInsights({ window, storage, Chart });
+    const updateProgress = initProgress({ window, storage });
     const state = { semesters: [], scale: GRADE_SCALE };
     const elements = new Map(); // state id -> element
     let nextId = 0;
@@ -250,17 +332,23 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
 
     const newId = (kind) => `${kind}-${++nextId}`;
 
-    const newComponent = (data = { name: '', score: '', outOf: '', weight: '' }) =>
-        ({ ...data, id: newId('component') });
+    // The group is fixed here: typing a name later never moves the row
+    const newComponent = (data = {}) => ({
+        name: '', score: '', outOf: '', weight: '', due: '',
+        ...data,
+        group: data.group ?? inferGroup(data.name ?? ''),
+        id: newId('component')
+    });
 
     const newCourse = (data) => ({
-        // The "Target grade" choice. Kept in memory only: the store does not save it.
-        target: targetIn(state.scale, DEFAULT_TARGET),
+        target: '', // the user's own choice of "Target grade"; blank is the default
         retaken: false,
         ...data,
+        bestOf: { ...data.bestOf },
+        // For this visit only, never saved (nor are lastGroup and bonusShown, set later)
+        open: false,
         id: newId('course'),
-        // A loaded course always shows at least one row to type in
-        components: data.components.length > 0 ? data.components.map(newComponent) : [newComponent()]
+        components: data.components.map(newComponent)
     });
 
     const newSemester = (data) =>
@@ -272,6 +360,11 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     const semesterOf = (course) => state.semesters.find(semester => semester.courses.includes(course));
 
     const semesterElementOf = (element) => element.closest('[id^="semester-"]');
+
+    const updateWhatIf = initWhatIf({ window, container: semestersContainer, elementOf: (id) => elements.get(id) });
+    const updateDeadlines = initDeadlines({ window, now, onOpen: (id) => openComponent(id) });
+    // exportData is declared further down, so it is looked up when pressed
+    const backup = initBackup({ window, storage, now, hasCourses: () => allCourses().length > 0, exportNow: () => exportData() });
 
     // ---- Messages and saving ----
 
@@ -300,9 +393,16 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         }, duration);
     };
 
+    // Every change to the grades goes through here, so the backup reminder sees it
+    const persist = () => {
+        const result = store.save(state.semesters, state.scale);
+        backup.changed();
+        return result;
+    };
+
     // Save, and report a failure without taking away an Undo button that is showing
     const save = () => {
-        const result = store.save(state.semesters, state.scale);
+        const result = persist();
         if (!result.ok) {
             if (pendingUndo) {
                 const { label, onUndo } = pendingUndo;
@@ -316,7 +416,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
 
     // Save, then confirm an action that can be undone
     const saveAndOfferUndo = (label, onUndo) => {
-        const result = store.save(state.semesters, state.scale);
+        const result = persist();
         showNotification(result.ok ? label : `${label}. ${result.message}`, result.ok, onUndo);
         pendingUndo.label = label;
     };
@@ -356,6 +456,51 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         element.querySelector('.course-count').classList.toggle('hidden', !collapsed);
     };
 
+    // ---- Opening courses ----
+
+    const setOpen = (course, open) => {
+        course.open = open;
+        const card = elements.get(course.id);
+        card.classList.toggle('open', open);
+        card.querySelector('.course-body').classList.toggle('hidden', !open);
+        card.querySelector('.course-toggle').setAttribute('aria-expanded', String(open));
+        nameToggle(course);
+    };
+
+    // Closed, the button is named by what it shows. Open, it is only an arrow.
+    const nameToggle = (course) => {
+        const toggle = elements.get(course.id).querySelector('.course-toggle');
+        if (course.open) toggle.setAttribute('aria-label', named('Close course', course.name));
+        else toggle.removeAttribute('aria-label');
+    };
+
+    // Optional fields show once they say something, or once asked for, and then stay
+    const showBonus = (course) => {
+        const bonus = toNumber(course.bonusMarks);
+        course.bonusShown ||= !Number.isNaN(bonus) && bonus !== 0;
+        const card = elements.get(course.id);
+        card.querySelector('.bonus-marks-container').classList.toggle('hidden', !course.bonusShown);
+        card.querySelector('.bonus-btn').classList.toggle('hidden', course.bonusShown || course.mode === 'quick');
+    };
+
+    // The closed line
+    const showSummary = (course, hinted) => {
+        const card = elements.get(course.id);
+        const { letter, cgpa } = courseResult(course, state.scale);
+        const credits = toNumber(course.credits);
+        const set = (selector, text) => { card.querySelector(selector).textContent = text; };
+        const shownLetter = cgpa === null ? '' : course.mode === 'quick' ? letterFor(cgpa, state.scale) : letter;
+        set('.sum-name', course.name.trim() || 'Unnamed course');
+        set('.sum-credits', Number.isNaN(credits) ? 'No credits' : `${short(credits)} cr`);
+        set('.sum-grade', cgpa === null ? 'No marks yet' : [shownLetter, formatPoints(cgpa)].filter(Boolean).join(' \u00b7 '));
+        const tags = [];
+        if (course.retaken || !(credits > 0)) tags.push('Not counted');
+        else if (cgpa !== null && !isFinished(course, cgpa)) tags.push('In progress');
+        if (hinted) tags.push('Retaken?');
+        set('.sum-tags', tags.join(', '));
+        card.querySelector('.sum-tags').classList.toggle('warn', course.retaken || hinted);
+    };
+
     // ---- Updating computed text (never touches the inputs) ----
 
     const setName = (element, selector, name) => element.querySelector(selector).setAttribute('aria-label', name);
@@ -367,6 +512,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         setName(element, '.move-up-btn', named('Move up semester', name));
         setName(element, '.move-down-btn', named('Move down semester', name));
         setName(element, '.delete-semester-btn', named('Delete semester', name));
+        setName(element, '.semester-menu-btn', `More for ${name || 'semester'}`);
     };
 
     const nameCourseButtons = (course) => {
@@ -374,12 +520,43 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         setName(card, '.move-up-btn', named('Move up course', course.name));
         setName(card, '.move-down-btn', named('Move down course', course.name));
         setName(card, '.delete-course-btn', named('Delete course', course.name));
+        setName(card, '.copy-setup-btn', named('Copy setup', course.name));
+        setName(card, '.course-menu-btn', `More for ${course.name.trim() || 'course'}`);
+        nameToggle(course);
         course.components.forEach(component => {
-            setName(elements.get(component.id), '.delete-component-btn', named('Delete component', component.name));
+            const row = elements.get(component.id);
+            setName(row, '.delete-component-btn', named('Delete component', component.name));
+            setName(row, '.component-more-btn', named('More for', component.name.trim() || 'component'));
+            setName(row, '.component-group-select', named('Group for', component.name.trim() || 'component'));
+            setName(row, '.component-due', named('Due date for', component.name.trim() || 'component'));
         });
     };
 
-    // Says on the card that it is not counted, or that it looks as if it was retaken
+    // "Not counted" and due dates on the rows, and the line that explains each best-of group
+    const showGroupNotes = (course) => {
+        const card = elements.get(course.id);
+        const best = bestGroups(course);
+        const counted = new Set(best.flatMap(group => group.counted.map(item => item.component)));
+        course.components.forEach(component => {
+            const row = elements.get(component.id);
+            const due = dueText(component.due, now().getFullYear());
+            const dropped = Boolean(course.bestOf[component.group]) && isMarked(component) && !counted.has(component);
+            row.querySelector('.due-tag').textContent = due;
+            row.querySelector('.drop-tag').classList.toggle('hidden', !dropped);
+            row.querySelector('.component-tags').classList.toggle('hidden', !due && !dropped);
+        });
+        best.forEach(({ key, count, weight, items }) => {
+            const rows = items.length;
+            let note = `Best ${count} of ${rows} ${count === 1 ? 'counts' : 'count'}`;
+            if (rows < count) note = `Best ${count} count, ${rows} added so far`;
+            note += Number.isNaN(weight) ? '. Enter the weight for the group.'
+                : `${rows < count ? '. ' : ', '}${short(weight / count)}% each.`;
+            const element = card.querySelector(`[data-group="${key}"] .group-note`);
+            if (element.textContent !== note) element.textContent = note;
+        });
+    };
+
+    // The closed lines, and what says that a course is not counted or looks retaken
     const showRetakeNotes = () => {
         const hints = retakeHints(state.semesters, state.scale);
         allCourses().forEach(course => {
@@ -389,6 +566,14 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             if (course.retaken) text = 'Not counted in your CGPA.';
             else if (hint) text = `${hint.code} is also in ${hint.semester}. If you retook it, tick this so only the latest counts.`;
             card.classList.toggle('not-counted', course.retaken);
+            showSummary(course, Boolean(hint));
+            const retakeShown = course.retaken || Boolean(hint);
+            const row = card.querySelector('.retake-row');
+            // Unticking can take the box away from under the cursor
+            const hadFocus = !retakeShown && row.contains(document.activeElement);
+            row.classList.toggle('hidden', !retakeShown);
+            card.querySelector('.retaken-btn').classList.toggle('hidden', retakeShown);
+            if (hadFocus) card.querySelector('.course-menu-btn').focus({ preventScroll: true });
             const note = card.querySelector('.retake-note');
             if (note.textContent !== text) note.textContent = text;
         });
@@ -401,11 +586,18 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         byId('overall-cgpa').textContent = formatCGPA(averageCGPA(allCourses(), state.scale));
         showRetakeNotes();
         updateInsights(state.semesters, state.scale);
+        updateProgress(state.semesters, state.scale);
+        updateDeadlines(state.semesters);
+        updateWhatIf(state.semesters, state.scale);
     };
+
+    // The choice is kept as made, so that it returns if the scale gets that letter again
+    const shownTarget = (course) => targetIn(state.scale, course.target);
 
     const refreshTarget = (course) => {
         const result = elements.get(course.id).querySelector('.target-result');
-        const sentence = targetSentence(targetNeed(course, course.target, state.scale), course.target);
+        const target = shownTarget(course);
+        const sentence = targetSentence(targetNeed(course, target, state.scale), target);
         // Only on change, so screen readers do not repeat it on every keystroke
         if (result.textContent !== sentence) result.textContent = sentence;
     };
@@ -414,6 +606,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const card = elements.get(course.id);
         const { percent, letter, cgpa } = courseResult(course, state.scale);
         nameCourseButtons(course);
+        showBonus(course);
 
         if (course.mode === 'quick') {
             card.querySelector('.manual-cgpa-input').classList.toggle('weight-warning', cgpa === null);
@@ -426,7 +619,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         card.querySelector('.grade-display-letter').textContent = hasMarks ? letter : '';
         card.querySelector('.grade-display-cgpa').textContent = hasMarks ? formatPoints(cgpa) : '\u2013';
 
-        const { totalWeight, categories } = weightSummary(course.components);
+        showGroupNotes(course);
+        const { totalWeight, categories } = weightSummary(course.components, course.bestOf);
         const weightTotal = card.querySelector('.weight-total span');
         weightTotal.textContent = `${totalWeight}%`;
         weightTotal.classList.toggle('weight-warning', totalWeight > 100);
@@ -434,9 +628,18 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
 
         refreshTarget(course);
 
+        // The dots by the headings are the chart's legend; the figures are in its description
+        const weights = Object.entries(categories).map(([heading, weight]) => `${heading} ${short(weight)}%`).join(', ');
+        const canvas = card.querySelector('canvas');
+        canvas.setAttribute('aria-label', `Doughnut chart of this course's weights: ${weights}`);
+        canvas.title = weights;
         if (card.chart) {
+            // No weights, nothing to draw: no empty space either
+            card.querySelector('.chart-container').classList.toggle('hidden', !Object.keys(categories).length);
             card.chart.data.labels = Object.keys(categories);
             card.chart.data.datasets[0].data = Object.values(categories);
+            card.chart.data.datasets[0].backgroundColor = Object.keys(categories)
+                .map(heading => themeColor(window, `group-${GROUPS.find(group => group[1] === heading)[0]}`));
             card.chart.update();
         }
     };
@@ -445,6 +648,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const card = elements.get(course.id);
         card.querySelector('.detailed-mode').classList.toggle('hidden', course.mode === 'quick');
         card.querySelector('.quick-add-mode').classList.toggle('hidden', course.mode !== 'quick');
+        card.querySelector('.copy-setup-btn').classList.toggle('hidden', course.mode === 'quick');
+        card.querySelector('.mode-btn').textContent = course.mode === 'quick' ? 'Enter marks instead' : 'Enter grade points instead';
     };
 
     // What on a card depends on the scale's letters and maximum
@@ -453,24 +658,39 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const select = card.querySelector('.target-grade');
         // Letters are the user's own text, so no HTML
         select.replaceChildren(...state.scale.map(([, letter]) => new window.Option(letter, letter)));
-        course.target = targetIn(state.scale, course.target);
-        select.value = course.target;
+        select.value = shownTarget(course);
         card.querySelector('.manual-cgpa-input').max = String(maxPoints(state.scale));
         card.querySelector('.quick-max').textContent = `/ ${formatPoints(maxPoints(state.scale))}`;
     };
 
     // ---- Rendering ----
 
+    // Importing and adding a semester are offered in one place only: here while there is
+    // nothing, so the same two buttons are moved rather than doubled
     const showEmptyState = () => {
         if (semestersContainer.children.length === 0) {
             const emptyState = document.createElement('div');
             emptyState.className = 'empty-state rounded-lg';
             emptyState.innerHTML = EMPTY_STATE;
+            emptyState.querySelector('.empty-actions').append(importMenu, addSemesterBtn);
             semestersContainer.appendChild(emptyState);
+            // The first of the two is the one to press
+            byId('import-menu-btn').classList.replace('btn-secondary', 'btn-primary');
+            addSemesterBtn.classList.replace('btn-primary', 'btn-secondary');
         }
     };
 
-    const removeEmptyState = () => semestersContainer.querySelector('.empty-state')?.remove();
+    const removeEmptyState = () => {
+        const emptyState = semestersContainer.querySelector('.empty-state');
+        if (!emptyState) return;
+        const focused = emptyState.contains(document.activeElement) ? document.activeElement : null;
+        toolbar.prepend(importMenu);
+        addSemesterRow.appendChild(addSemesterBtn);
+        importMenu.querySelector('[data-menu]').classList.replace('btn-primary', 'btn-secondary');
+        addSemesterBtn.classList.replace('btn-secondary', 'btn-primary');
+        emptyState.remove();
+        focused?.focus({ preventScroll: true });
+    };
 
     const updateDragState = () => {
         // Whatever changed, the drag no longer refers to what is on screen
@@ -482,11 +702,9 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             element.classList.toggle('cursor-default', isLocked);
         });
 
-        const icon = isLocked ? 'fa-lock' : 'fa-lock-open';
-        lockIndicator.className = `fas ${icon} lock-indicator text-xs ${isLocked ? '' : 'unlocked'}`;
-        toggleLockBtn.querySelector('span').textContent = isLocked ? 'Rearrange' : 'Done';
-        toggleLockBtn.classList.toggle('bg-indigo-600', isLocked);
-        toggleLockBtn.classList.toggle('bg-gray-600', !isLocked);
+        toggleLockBtn.textContent = isLocked ? 'Rearrange' : 'Done rearranging';
+        // The way out stays in sight, however far down the page
+        rearrangeBar.classList.toggle('hidden', isLocked);
         semestersContainer.classList.toggle('rearranging', !isLocked);
 
         updateSemesterControls();
@@ -514,22 +732,101 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             nameSemesterButtons(semester);
         });
 
-        collapseAllBtn.classList.toggle('hidden', state.semesters.length === 0);
+        byId('list-tools').classList.toggle('hidden', state.semesters.length === 0);
+        showSearchBox();
         collapseAllBtn.textContent = state.semesters.every(semester => semester.collapsed) ? 'Expand all' : 'Collapse all';
         saveCollapsed();
     };
 
-    const renderComponent = (component, list) => {
+    const groupOptions = () => GROUPS.map(([key, heading]) => new window.Option(heading, key));
+
+    const renderComponent = (component) => {
         const row = document.createElement('div');
-        row.className = 'component-row grid grid-cols-12 gap-1 items-center text-xs';
+        row.className = 'component-row text-xs';
         row.dataset.componentId = component.id;
         row.innerHTML = COMPONENT_TEMPLATE;
         row.querySelector('.component-name').value = component.name;
         row.querySelector('.component-score').value = component.score;
         row.querySelector('.component-outof').value = component.outOf;
         row.querySelector('.component-weight').value = component.weight;
+        row.querySelector('.component-group-select').replaceChildren(...groupOptions());
+        row.querySelector('.component-due').value = component.due;
+        const more = row.querySelector('.component-more');
+        more.id = `more-${component.id}`;
+        row.querySelector('.component-more-btn').setAttribute('aria-controls', more.id);
         elements.set(component.id, row);
-        list.appendChild(row);
+    };
+
+    const groupElement = (key, heading) => {
+        const element = document.createElement('div');
+        element.className = 'component-group';
+        element.dataset.group = key;
+        element.setAttribute('role', 'group');
+        element.setAttribute('aria-label', heading);
+        element.innerHTML = GROUP_TEMPLATE;
+        element.querySelector('.group-title').textContent = heading;
+        element.style.setProperty('--dot', `var(--group-${key})`);
+        element.querySelector('.group-count').replaceChildren(
+            new window.Option('All', 'all'),
+            ...Array.from({ length: MAX_BEST }, (_, index) => new window.Option(`Best ${index + 1}`, String(index + 1)))
+        );
+        setName(element, '.group-count', `Count for ${heading}`);
+        return element;
+    };
+
+    // Puts the rows under their group headings. Only what is out of place is moved, because
+    // moving an element takes the focus from it.
+    const layoutComponents = (course) => {
+        const list = elements.get(course.id).querySelector('.component-list');
+        const place = (parent, child, index) => {
+            if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
+        };
+        let position = 0;
+        GROUPS.forEach(([key, heading]) => {
+            const items = course.components.filter(component => component.group === key);
+            const best = course.bestOf[key];
+            let section = list.querySelector(`[data-group="${key}"]`);
+            // A best-of group keeps its weight without rows, so it must stay in sight
+            if (!items.length && !best) {
+                section?.remove();
+                return;
+            }
+            section ??= groupElement(key, heading);
+            place(list, section, position++);
+            section.classList.toggle('best', Boolean(best));
+            section.querySelector('.group-best').classList.toggle('hidden', !best);
+            section.querySelector('.group-count').value = best ? String(best.count) : 'all';
+            // Nothing to choose between until there are two
+            section.querySelector('.group-count-label').classList.toggle('hidden', !best && items.length < 2);
+            section.querySelector('.group-weight').value = best ? best.weight : '';
+            section.querySelector('.component-columns').classList.toggle('hidden', !items.length);
+            const rows = section.querySelector('.group-rows');
+            items.forEach((component, index) => {
+                const row = elements.get(component.id);
+                row.querySelector('.component-group-select').value = key;
+                place(rows, row, index);
+            });
+        });
+        const card = elements.get(course.id);
+        card.querySelector('.add-prompt').classList.toggle('hidden', position > 0);
+    };
+
+    // A new row in a group, named such as "Quiz 3" and marked out of the same as the one before
+    const addComponent = (course, key) => {
+        const [, heading, noun] = GROUPS.find(group => group[0] === key);
+        const inGroup = course.components.filter(component => component.group === key);
+        const taken = new Set(course.components.map(component => component.name.trim()));
+        const single = ['midterm', 'final', 'attendance'].includes(key);
+        let number = inGroup.length + 1;
+        let name = single && !inGroup.length ? heading : `${noun} ${number}`;
+        while (taken.has(name)) name = `${noun} ${++number}`;
+        const data = { name, group: key, outOf: inGroup.at(-1)?.outOf ?? '' };
+
+        const added = newComponent(data);
+        course.lastGroup = key;
+        course.components.push(added);
+        renderComponent(added);
+        layoutComponents(course);
     };
 
     const createChart = (card) => {
@@ -541,61 +838,63 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             type: 'doughnut',
             data: {
                 labels: [],
-                datasets: [{ data: [], backgroundColor: CHART_COLORS, borderColor: '#1a1a1a', borderWidth: 2 }]
+                datasets: [{ data: [], backgroundColor: [], borderColor: themeColor(window, 'panel'), borderWidth: 2 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: { boxWidth: 12, padding: 12, font: { size: 9 }, color: '#e5e5e5' }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: (context) => {
-                                let label = context.label || '';
-                                if (label) label += ': ';
-                                if (context.parsed !== null) label += context.parsed + '%';
-                                return label;
-                            }
-                        }
-                    }
-                },
+                // Too small for a legend or a tooltip of its own
+                plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                events: [],
                 cutout: '60%',
                 ...(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? { animation: false } : {})
             }
         });
     };
 
+    // Charts are drawn on a canvas, so CSS cannot recolour them
+    const retheme = () => {
+        allCourses().forEach(course => {
+            const { chart } = elements.get(course.id);
+            if (!chart) return;
+            chart.data.datasets[0].borderColor = themeColor(window, 'panel');
+            refreshCourse(course);
+        });
+        updateInsights.retheme();
+    };
+
     const renderCourse = (course, container) => {
         const card = document.createElement('div');
-        card.className = 'course-card p-3 rounded-lg flex flex-col cursor-default';
+        card.className = 'course-card rounded-lg cursor-default';
         card.dataset.courseId = course.id;
         card.innerHTML = courseTemplate(course.id);
         card.querySelector('.course-name').value = course.name;
         card.querySelector('.course-credits').value = course.credits;
         card.querySelector('.bonus-marks-input').value = course.bonusMarks;
         card.querySelector('.manual-cgpa-input').value = course.manualCGPA;
-        card.querySelector('.mode-toggle-input').checked = course.mode === 'quick';
         card.querySelector('.retaken-input').checked = course.retaken;
         elements.set(course.id, card);
         showScale(course);
         container.appendChild(card);
 
-        const list = card.querySelector('.component-list');
-        course.components.forEach(component => renderComponent(component, list));
+        card.querySelector('.add-group').replaceChildren(...groupOptions());
+        course.components.forEach(renderComponent);
+        layoutComponents(course);
+        // The add control starts on the group last used, or else that of the last row
+        const lastGroup = course.lastGroup ?? course.components.at(-1)?.group;
+        if (lastGroup) card.querySelector('.add-group').value = lastGroup;
 
         showMode(course);
         card.chart = createChart(card);
         refreshCourse(course);
+        setOpen(course, course.open);
     };
 
     const renderSemester = (semester) => {
         removeEmptyState();
         const element = document.createElement('div');
         element.id = semester.id;
-        element.className = 'bg-[#0a0a0a] p-4 rounded-lg shadow border border-gray-800 cursor-default';
+        element.className = 'semester-box p-4 rounded-lg shadow border cursor-default';
         element.innerHTML = semesterTemplate(semester.id);
         element.querySelector('.semester-name').value = semester.name;
         elements.set(semester.id, element);
@@ -613,6 +912,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             element.chart?.destroy?.();
         });
         elements.clear();
+        removeEmptyState(); // so that its borrowed buttons are not thrown away with the rest
         semestersContainer.innerHTML = '';
         state.semesters = semesters;
         semesters.forEach(renderSemester);
@@ -631,40 +931,100 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const parent = element.parentNode;
         const index = list.indexOf(item);
         const next = list[index + 1];
-        const courseId = element.closest('.course-card')?.dataset.courseId;
+        const card = element.closest('.course-card');
+        const courseId = card?.dataset.courseId;
 
         const afterChange = () => {
             const course = courseId && findCourse(courseId);
+            // Component rows are placed by their group, not by where they were
+            if (course && kind === 'component') layoutComponents(course);
             if (course) refreshCourse(course);
             showEmptyState();
             updateDragState();
             refreshTotals();
         };
 
-        // So that keyboard users are not dropped back to the top of the page
-        const addButton = kind === 'semester'
-            ? byId('add-semester-btn')
-            : (kind === 'course' ? semesterElementOf(parent) : element.closest('.course-card'))
-                .querySelector(`.add-${kind}-btn`);
+        const semesterBody = kind === 'course' ? semesterElementOf(parent) : null;
         const hadFocus = element.contains(document.activeElement);
 
         list.splice(index, 1);
         element.remove();
         afterChange();
-        if (hadFocus) addButton.focus({ preventScroll: true });
+        // So that keyboard users are not dropped back to the top of the page
+        if (hadFocus) {
+            let addButton;
+            if (kind === 'semester') addButton = byId('add-semester-btn');
+            else if (kind === 'course') addButton = semesterBody.querySelector('.add-course-btn');
+            else addButton = card.querySelector('.add-component-btn');
+            addButton.focus({ preventScroll: true });
+        }
         saveAndOfferUndo(`Deleted ${label}`, () => {
             const nextIndex = list.indexOf(next);
             const hasNext = nextIndex !== -1;
             list.splice(hasNext ? nextIndex : list.length, 0, item);
             removeEmptyState();
-            parent.insertBefore(element, hasNext ? elements.get(next.id) : null);
-            // The delete button cannot take focus inside a semester collapsed since the delete
-            const owner = findSemester(semesterElementOf(element)?.id);
+            if (kind !== 'component') parent.insertBefore(element, hasNext ? elements.get(next.id) : null);
+            // Nothing can take focus inside a semester collapsed or a course closed since then
+            if (kind === 'component') setOpen(findCourse(courseId), true);
+            const owner = findSemester(semesterElementOf(kind === 'component' ? card : element)?.id);
             if (owner) owner.collapsed = false;
             afterChange();
-            element.querySelector(`.delete-${kind}-btn`).focus({ preventScroll: true });
+            // The delete button is in a closed panel, so the button that opens it
+            element.querySelector(`.${kind === 'component' ? 'component-more' : `${kind}-menu`}-btn`)
+                .focus({ preventScroll: true });
             save();
         });
+    };
+
+    // ---- Adding a copied course, and jumping to a deadline ----
+
+    // semesterId is null for a new semester
+    const addSetupCourse = (data, semesterId) => {
+        let semester = findSemester(semesterId);
+        const isNew = !semester;
+        if (isNew) {
+            semester = newSemester({ name: 'New Semester', courses: [] });
+            state.semesters.push(semester);
+            renderSemester(semester);
+        }
+        const course = newCourse(data);
+        course.open = true;
+        semester.courses.push(course);
+        semester.collapsed = false;
+        clearSearchResults();
+        renderCourse(course, elements.get(semester.id).querySelector('.courses-container'));
+        updateDragState();
+        refreshTotals();
+        elements.get(course.id).scrollIntoView?.({ block: 'nearest' });
+        saveAndOfferUndo(`Added ${course.name.trim() || 'course'}`, () => {
+            const index = semester.courses.indexOf(course);
+            if (index === -1) return;
+            semester.courses.splice(index, 1);
+            elements.get(course.id).chart?.destroy?.();
+            elements.get(course.id).remove();
+            if (isNew && !semester.courses.length) {
+                state.semesters.splice(state.semesters.indexOf(semester), 1);
+                elements.get(semester.id).remove();
+            }
+            showEmptyState();
+            updateDragState();
+            refreshTotals();
+            save();
+        });
+    };
+
+    // From "Coming up": bring the row into sight and put the cursor in its Score box
+    const openComponent = (id) => {
+        const course = allCourses().find(item => item.components.some(component => component.id === id));
+        const semester = semesterOf(course);
+        const hidden = [semester, course].some(item => elements.get(item.id).classList.contains('hidden'));
+        if (hidden) clearSearchResults();
+        semester.collapsed = false;
+        updateDragState();
+        setOpen(course, true);
+        const row = elements.get(id);
+        row.scrollIntoView?.({ block: 'center' });
+        row.querySelector('.component-score').focus({ preventScroll: true });
     };
 
     // ---- Import and export ----
@@ -678,6 +1038,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         link.setAttribute('href', 'data:application/json;charset=utf-8,' + encodeURIComponent(exportText(state.semesters, state.scale)));
         link.setAttribute('download', 'semester-data.json');
         link.click();
+        backup.exported();
         showNotification('Data exported successfully');
     };
 
@@ -720,6 +1081,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
                 show(previous);
                 save();
             });
+            backup.exported(); // the file that was just read is a copy
         };
 
         reader.onerror = () => showNotification('Error reading file', false);
@@ -758,10 +1120,9 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     // ---- Grading scale ----
 
     // Put a scale on the cards in place, so search and collapsing are left as they are
-    const showNewScale = (scale, targets) => {
+    const showNewScale = (scale) => {
         state.scale = scale;
         allCourses().forEach(course => {
-            if (targets?.has(course)) course.target = targets.get(course);
             showScale(course);
             refreshCourse(course);
         });
@@ -771,19 +1132,25 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     const changeScale = (scale) => {
         if (JSON.stringify(scale) === JSON.stringify(state.scale)) return;
         const previous = state.scale;
-        const targets = new Map(allCourses().map(course => [course, course.target]));
-        showNewScale(scale, null);
+        showNewScale(scale);
         saveAndOfferUndo('Grading scale saved', () => {
-            showNewScale(previous, targets);
+            showNewScale(previous);
             save();
         });
     };
 
     // ---- Search ----
 
+    // Only worth the room with something to search through, or while a search is on
+    const showSearchBox = () => {
+        searchContainer.classList.toggle('has-text', searchInput.value !== '');
+        searchContainer.classList.toggle('hidden', state.semesters.length < 2 && !searchInput.value && !currentSearchTerm);
+    };
+
     const clearSearchResults = () => {
         searchInput.value = '';
         currentSearchTerm = '';
+        searchContainer.classList.remove('has-text');
         semestersContainer.querySelectorAll('[id^="semester-"], .course-card').forEach(element => element.classList.remove('hidden'));
         showSearchSummary(false);
     };
@@ -1205,6 +1572,40 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         if (touchDrag) e.preventDefault();
     });
 
+    // ---- Groups ----
+
+    const afterGroupChange = (course) => {
+        layoutComponents(course);
+        refreshCourse(course);
+        refreshTotals();
+        save();
+    };
+
+    // value is the "Count" choice: 'all' or a number of marks
+    const setBestOf = (course, key, value) => {
+        if (value === 'all') {
+            delete course.bestOf[key];
+        } else {
+            // Starts as the rows' weights added up, so that Total Weight does not jump
+            const weights = course.components.filter(component => component.group === key)
+                .map(component => toNumber(component.weight)).filter(weight => !Number.isNaN(weight));
+            const sum = weights.reduce((total, weight) => total + weight, 0);
+            const kept = course.bestOf[key]?.weight ?? (weights.length ? String(Number(sum.toFixed(10))) : '');
+            course.bestOf[key] = { count: Number(value), weight: kept };
+        }
+        afterGroupChange(course);
+    };
+
+    const moveToGroup = (course, select) => {
+        const id = select.closest('.component-row').dataset.componentId;
+        const component = course.components.find(item => item.id === id);
+        component.group = select.value;
+        afterGroupChange(course);
+        select.focus();
+        const heading = GROUPS.find(group => group[0] === component.group)[1];
+        byId('announcer').textContent = `Moved ${component.name.trim() || 'component'} to ${heading}`;
+    };
+
     // ---- Editing ----
 
     semestersContainer.addEventListener('input', (e) => {
@@ -1224,11 +1625,13 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             const componentField = Object.keys(COMPONENT_FIELDS).find(name => input.classList.contains(name));
             if (courseField) {
                 course[COURSE_FIELDS[courseField]] = input.value;
+            } else if (input.classList.contains('group-weight')) {
+                course.bestOf[input.closest('.component-group').dataset.group].weight = input.value;
             } else if (componentField) {
                 const id = input.closest('.component-row').dataset.componentId;
                 course.components.find(item => item.id === id)[COMPONENT_FIELDS[componentField]] = input.value;
             } else {
-                return; // the mode switch and target grade are handled on "change"
+                return; // the target grade and the rest are handled on "change"
             }
             refreshCourse(course);
         }
@@ -1239,8 +1642,18 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     semestersContainer.addEventListener('change', (e) => {
         if (e.target.classList.contains('target-grade')) {
             const course = findCourse(e.target.closest('.course-card').dataset.courseId);
-            course.target = e.target.value;
-            refreshTarget(course); // nothing to save
+            course.target = e.target.value === targetIn(state.scale, DEFAULT_TARGET) ? '' : e.target.value;
+            refreshTarget(course);
+            save();
+            return;
+        }
+        if (e.target.classList.contains('group-count')) {
+            const course = findCourse(e.target.closest('.course-card').dataset.courseId);
+            setBestOf(course, e.target.closest('.component-group').dataset.group, e.target.value);
+            return;
+        }
+        if (e.target.classList.contains('component-group-select')) {
+            moveToGroup(findCourse(e.target.closest('.course-card').dataset.courseId), e.target);
             return;
         }
         if (e.target.classList.contains('retaken-input')) {
@@ -1249,24 +1662,40 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             save();
             return;
         }
-        if (!e.target.classList.contains('mode-toggle-input')) return;
-        const course = findCourse(e.target.closest('.course-card').dataset.courseId);
-        course.mode = e.target.checked ? 'quick' : 'detailed';
-        showMode(course);
-        refreshCourse(course);
-        refreshTotals();
-        save();
     });
 
     semestersContainer.addEventListener('click', (e) => {
-        const button = e.target.closest('button');
-        if (!button) return;
-        const semester = findSemester(semesterElementOf(button).id);
+        // While rearranging, the closed line lets the card take the pointer so that it can be
+        // dragged (see styles.css), and the click lands on the card's own line
+        const button = e.target.closest('button')
+            ?? e.target.closest('.rearranging .course-line')?.querySelector('.course-toggle');
+        const semesterElement = button && semesterElementOf(button);
+        if (!semesterElement) return; // the empty state's buttons have their own handlers
+        const semester = findSemester(semesterElement.id);
         const card = button.closest('.course-card');
         const course = card && semester.courses.find(item => item.id === card.dataset.courseId);
 
         if (button.classList.contains('move-btn')) {
             moveByButton(button);
+        } else if (button.classList.contains('course-toggle')) {
+            setOpen(course, !course.open);
+        } else if (button.classList.contains('mode-btn') || button.classList.contains('know-grade-btn')) {
+            course.mode = course.mode === 'quick' ? 'detailed' : 'quick';
+            showMode(course);
+            refreshCourse(course);
+            refreshTotals();
+            save();
+            if (button.classList.contains('know-grade-btn')) card.querySelector('.manual-cgpa-input').focus();
+        } else if (button.classList.contains('retaken-btn')) {
+            course.retaken = true;
+            card.querySelector('.retaken-input').checked = true;
+            refreshTotals();
+            save();
+        } else if (button.classList.contains('bonus-btn')) {
+            course.bonusShown = true;
+            showBonus(course);
+            card.querySelector('.bonus-marks-input').select();
+            card.querySelector('.bonus-marks-input').focus();
         } else if (button.classList.contains('collapse-btn')) {
             setCollapsed(semester, !semester.collapsed);
             updateDragState();
@@ -1274,17 +1703,21 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             removeWithUndo('semester', state.semesters, semester, semester.name || 'semester');
         } else if (button.classList.contains('add-course-btn')) {
             const added = newCourse({ name: 'New Course', credits: '3', components: [], manualCGPA: '', bonusMarks: '0', mode: 'detailed' });
+            added.open = true;
             semester.courses.push(added);
             renderCourse(added, elements.get(semester.id).querySelector('.courses-container'));
             updateDragState();
             refreshTotals();
             save();
+            const name = elements.get(added.id).querySelector('.course-name');
+            name.focus();
+            name.select();
+        } else if (button.classList.contains('copy-setup-btn')) {
+            openCopyDialog(window, { course, semesters: state.semesters, semesterId: semester.id, onAdd: addSetupCourse });
         } else if (button.classList.contains('delete-course-btn')) {
             removeWithUndo('course', semester.courses, course, course.name || 'course');
         } else if (button.classList.contains('add-component-btn')) {
-            const added = newComponent();
-            course.components.push(added);
-            renderComponent(added, card.querySelector('.component-list'));
+            addComponent(course, card.querySelector('.add-group').value);
             refreshCourse(course);
             refreshTotals();
             save();
@@ -1314,10 +1747,15 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         save();
     });
 
-    toggleLockBtn.addEventListener('click', () => {
+    const toggleRearranging = () => {
         isLocked = !isLocked;
         if (!isLocked && currentSearchTerm) clearSearchResults();
         updateDragState();
+    };
+    toggleLockBtn.addEventListener('click', toggleRearranging);
+    byId('rearrange-done').addEventListener('click', () => {
+        toggleRearranging();
+        byId('main-menu-btn').focus({ preventScroll: true });
     });
 
     collapseAllBtn.addEventListener('click', () => {
@@ -1330,6 +1768,9 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const quickPoints = allCourses().filter(course => course.mode === 'quick').map(course => toNumber(course.manualCGPA));
         openScaleDialog(window, state.scale, quickPoints, changeScale);
     });
+    byId('report-btn').addEventListener('click', () => openReportDialog(window));
+    initPrint({ window, button: byId('print-btn'), read: () => state, now, notify: showNotification });
+
     byId('export-btn').addEventListener('click', exportData);
     byId('import-btn').addEventListener('click', () => importFile.click());
     importFile.addEventListener('change', (e) => {
@@ -1347,14 +1788,20 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         e.target.value = ''; // so the same file can be chosen again
     });
 
-    initConnectSync({ window, button: byId('connect-sync-btn'), importFile: importSheet, chooseSheet: () => sheetFile.click(), notify: showNotification });
+    initConnectSync({ window, button: byId('connect-sync-btn'), opener: byId('import-menu-btn'), importFile: importSheet, chooseSheet: () => sheetFile.click(), notify: showNotification });
 
     byId('search-btn').addEventListener('click', performSearch);
     searchInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') performSearch();
     });
-    byId('clear-search').addEventListener('click', clearSearchResults);
+    searchInput.addEventListener('input', showSearchBox);
+    byId('clear-search').addEventListener('click', () => {
+        clearSearchResults();
+        showSearchBox();
+    });
     filterOptions.forEach(option => {
+        // Keeps the focus in the search box, which is what keeps the filters on screen
+        option.addEventListener('mousedown', (e) => e.preventDefault());
         option.addEventListener('click', () => {
             filterOptions.forEach(other => {
                 other.classList.toggle('active', other === option);
@@ -1372,5 +1819,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     const semesters = loaded.semesters.map(newSemester);
     loadCollapsed(semesters);
     showSemesters(semesters);
+    initTheme({ window, storage, onChange: retheme });
+    backup.check();
     if (loaded.error) showNotification(loaded.error, false, null, 10000);
+    initSharedLinks({ window, semesters: () => state.semesters, onAdd: addSetupCourse, notify: showNotification });
 };

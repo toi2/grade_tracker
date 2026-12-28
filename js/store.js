@@ -1,13 +1,16 @@
 // Saved data: validation, migration, loading and saving. No DOM access;
 // the storage object (localStorage in the browser) is passed in.
 
-import { GRADE_SCALE, isDefaultScale, validateScale } from './grades.js';
+import {
+    DEFAULT_TARGET, GRADE_SCALE, GROUPS, inferGroup, isDate, isDefaultScale, targetIn, validateScale
+} from './grades.js';
 
 export const STORAGE_KEY = 'gradeTrackerState';
 export const BACKUP_KEY = 'gradeTrackerState_backup_v1';
 export const UNREADABLE_KEY = 'gradeTrackerState_unreadable';
-// The newest version this page reads. Version 3 adds a custom grading scale and retaken courses.
-export const VERSION = 3;
+// The newest version this page reads. Version 3 adds a custom grading scale and retaken courses;
+// version 4 adds component groups, due dates, best-of and target grades.
+export const VERSION = 4;
 
 export class NewerVersionError extends Error {}
 
@@ -16,7 +19,7 @@ export const MESSAGES = {
     unreadableNotCopied: 'Your saved data could not be read or copied. It was left untouched and changes will not be saved.',
     newer: 'Your saved data is from a newer version of this tracker. It was left untouched and changes will not be saved. Reload the page to get the latest version.',
     blocked: 'Browser storage is blocked, so your data cannot be loaded or saved.',
-    saveFailed: 'Could not save: browser storage is full or blocked. Use Export Data to keep a copy.'
+    saveFailed: 'Could not save: browser storage is full or blocked. Open Menu and press Export Data to keep a copy.'
 };
 
 const invalid = () => new Error('Invalid data format');
@@ -33,6 +36,28 @@ const flag = (value) => {
     if (value === undefined || value === null) return false;
     if (typeof value !== 'boolean') throw invalid();
     return value;
+};
+
+const group = (value) => {
+    if (!GROUPS.some(([key]) => key === value)) throw invalid();
+    return value;
+};
+
+const dueDate = (value) => {
+    if (value === undefined || value === null || value === '') return '';
+    if (!isDate(value)) throw invalid();
+    return value;
+};
+
+// { group: { count, weight } }, or undefined for none
+const cleanBestOf = (value) => {
+    if (value === undefined || value === null) return undefined;
+    if (!isObject(value)) throw invalid();
+    const entries = Object.entries(value).map(([key, entry]) => {
+        if (!isObject(entry) || !Number.isInteger(entry.count) || entry.count < 1 || entry.count > 10) throw invalid();
+        return [group(key), { count: entry.count, weight: text(entry.weight, '') }];
+    });
+    return entries.length ? Object.fromEntries(entries) : undefined;
 };
 
 // No scale means the default one
@@ -55,6 +80,8 @@ const cleanSemesters = (semesters, fromVersion1) => each(semesters, semester => 
     name: text(semester.name, ''),
     courses: each(semester.courses, course => {
         const manualCGPA = text(course.manualCGPA, '');
+        const bestOf = cleanBestOf(course.bestOf);
+        const target = text(course.target, '');
         return {
             name: text(course.name, ''),
             credits: text(course.credits, '3'),
@@ -66,7 +93,9 @@ const cleanSemesters = (semesters, fromVersion1) => each(semesters, semester => 
                     score: text(component.score, ''),
                     // Version 1 showed a blank "Out Of" as the weight after a reload
                     outOf: fromVersion1 && outOf === '' ? weight : outOf,
-                    weight
+                    weight,
+                    ...(component.group !== undefined && component.group !== null && { group: group(component.group) }),
+                    ...(dueDate(component.due) && { due: component.due })
                 };
             }),
             manualCGPA,
@@ -75,12 +104,14 @@ const cleanSemesters = (semesters, fromVersion1) => each(semesters, semester => 
             mode: course.mode === 'quick' || course.mode === 'detailed'
                 ? course.mode
                 : (manualCGPA ? 'quick' : 'detailed'),
-            ...(flag(course.retaken) && { retaken: true })
+            ...(flag(course.retaken) && { retaken: true }),
+            ...(bestOf && { bestOf }),
+            ...(target && { target })
         };
     })
 }));
 
-// Check saved or imported text (version 1, 2 or 3) and return a clean copy as
+// Check saved or imported text (version 1 to 4) and return a clean copy as
 // { semesters, scale }. Throws if anything is malformed, so callers can validate before
 // touching current data. This app never writes a scale or "retaken" into version 2, but a
 // hand-edited file may have them: they are checked and honoured rather than dropped, and the
@@ -89,32 +120,44 @@ export const parseData = (json) => {
     const data = JSON.parse(json);
     if (Array.isArray(data)) return { semesters: cleanSemesters(data, true), scale: GRADE_SCALE };
     if (isNewer(data)) throw new NewerVersionError('Data is from a newer version');
-    if (!isObject(data) || (data.version !== 2 && data.version !== VERSION)) throw invalid();
+    if (!isObject(data) || ![2, 3, VERSION].includes(data.version)) throw invalid();
     return { semesters: cleanSemesters(data.semesters, false), scale: cleanScale(data.scale) };
 };
 
+// A group is only written where the name alone would not give it
+const componentDocument = ({ name, score, outOf, weight, group: chosen, due }) => ({
+    name, score, outOf, weight,
+    ...(chosen && chosen !== inferGroup(name) && { group: chosen }),
+    ...(isDate(due) && { due })
+});
+
 // The stored and exported shape. Only known fields are written, so in-memory ids are dropped.
-// Version 3 is written only when something needs it: an older page still open then refuses to
+// The lowest version that can hold the data is written: an older page still open then refuses to
 // overwrite what it would silently strip, and everyone else's data stays readable by it.
 const toDocument = (semesters, scale) => {
     const custom = !isDefaultScale(scale);
-    const retakes = semesters.some(semester => semester.courses.some(course => course.retaken));
-    return {
-        version: custom || retakes ? 3 : 2,
-        ...(custom && { scale }),
-        semesters: semesters.map(semester => ({
-            name: semester.name,
-            courses: semester.courses.map(course => ({
-                name: course.name,
-                credits: course.credits,
-                components: course.components.map(({ name, score, outOf, weight }) => ({ name, score, outOf, weight })),
-                manualCGPA: course.manualCGPA,
-                bonusMarks: course.bonusMarks,
-                mode: course.mode,
-                ...(course.retaken && { retaken: true })
-            }))
-        }))
+    const usualTarget = targetIn(scale, DEFAULT_TARGET);
+    let version = custom || semesters.some(semester => semester.courses.some(course => course.retaken)) ? 3 : 2;
+
+    const courseDocument = (course) => {
+        const components = course.components.map(componentDocument);
+        const bestOf = course.bestOf && Object.keys(course.bestOf).length ? course.bestOf : null;
+        const target = course.target && course.target !== usualTarget ? course.target : null;
+        if (bestOf || target || components.some(component => component.group || component.due)) version = VERSION;
+        return {
+            name: course.name,
+            credits: course.credits,
+            components,
+            manualCGPA: course.manualCGPA,
+            bonusMarks: course.bonusMarks,
+            mode: course.mode,
+            ...(course.retaken && { retaken: true }),
+            ...(bestOf && { bestOf }),
+            ...(target && { target })
+        };
     };
+    const written = semesters.map(semester => ({ name: semester.name, courses: semester.courses.map(courseDocument) }));
+    return { version, ...(custom && { scale }), semesters: written };
 };
 
 export const exportText = (semesters, scale = GRADE_SCALE) => JSON.stringify(toDocument(semesters, scale), null, 2);

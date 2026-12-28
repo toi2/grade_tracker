@@ -89,7 +89,7 @@ test('corrupt storage is kept aside', async () => {
 });
 
 test('bad imports change nothing', async () => {
-    for (const bad of ['[{"name":"X"}]', '{}', 'oops', '[null]', '[{"name":"a","courses":[{"components":[3]}]}]', '{"version":4,"semesters":[]}']) {
+    for (const bad of ['[{"name":"X"}]', '{}', 'oops', '[null]', '[{"name":"a","courses":[{"components":[3]}]}]', '{"version":5,"semesters":[]}']) {
         const a = await boot([S('F', C('A'))]);
         const before = a.raw();
         await a.imp(bad);
@@ -137,6 +137,7 @@ test('blank course ignored; zero marks still counts', async () => {
     const a = await boot([S('F', C('A'))]);
     a.q('.add-course-btn').click();
     assert.equal(a.overall(), '4.00');
+    a.qa('.add-component-btn')[1].click(); // a new course starts with no rows
     a.set(a.qa('.component-outof')[1], '10');
     a.set(a.qa('.component-weight')[1], '10');
     assert.equal(a.overall(), '4.00');
@@ -156,12 +157,12 @@ test('exact quick CGPA and overall not from rounded semesters', async () => {
 
 test('mode survives reload, CGPA kept', async () => {
     const a = await boot([S('F', C('A', { manualCGPA: '3.0' }))]);
-    const t = a.q('.mode-toggle-input');
-    assert.ok(t.checked);
-    t.checked = false;
-    t.dispatchEvent(new a.w.Event('change', { bubbles: true }));
+    const button = a.q('.mode-btn');
+    assert.equal(button.textContent, 'Enter marks instead');
+    button.click();
+    assert.equal(button.textContent, 'Enter grade points instead');
     const b = await boot(a.raw());
-    assert.equal(b.q('.mode-toggle-input').checked, false);
+    assert.ok(b.q('.quick-add-mode').classList.contains('hidden'));
     assert.equal(b.overall(), '4.00');
     assert.equal(b.saved()[0].courses[0].manualCGPA, '3.0');
 });
@@ -293,7 +294,7 @@ test('component outOf: filled when migrating version 1, left blank in version 2'
 });
 
 test('newer version: message shown and storage never overwritten', async () => {
-    const newer = '{"version":4,"semesters":[]}';
+    const newer = '{"version":5,"semesters":[]}';
     const a = await boot(newer);
     assert.match(a.q('.notification.error.show').textContent, /newer version/);
     a.q('#add-semester-btn').click();
@@ -338,7 +339,7 @@ test('export downloads the version 2 format', async () => {
 test('charts get categories and are released when an import replaces them', async () => {
     const charts = [];
     const a = await boot([S('F', C('A'))], { charts });
-    assert.deepEqual(charts[0].data.labels, ['Exams']);
+    assert.deepEqual(charts[0].data.labels, ['Final']);
     assert.deepEqual(charts[0].data.datasets[0].data, [100]);
     await a.imp(JSON.stringify([S('New', C('Z'))]));
     assert.equal(charts[0].destroyed, true);
@@ -349,7 +350,7 @@ test('charts get categories and are released when an import replaces them', asyn
 
 test('every class the scripts use is in the built CSS', () => {
     const css = readFileSync(new URL('../css/tailwind.min.css', import.meta.url), 'utf8');
-    for (const name of ['.hidden', '.bg-indigo-600', '.bg-gray-600', '.grid-cols-12', '.col-span-5']) {
+    for (const name of ['.hidden', '.text-3xl', '.flex-1', '.w-full']) {
         assert.ok(css.includes(name), name);
     }
 });
@@ -362,7 +363,7 @@ const choose = (a, select, value) => {
 };
 const part = (name, score, outOf, weight) => ({ name, score, outOf, weight });
 
-test('target grade: default, labelled, updates live without losing focus or saving', async () => {
+test('target grade: default, labelled, updates live without losing focus, and is saved', async () => {
     const a = await boot([S('s', C('A', { components: [part('Midterm', '85', '100', '60'), part('Final', '', '40', '40')] }))]);
     const select = a.q('.target-grade'), result = a.q('.target-result');
     assert.equal(select.value, 'A-');
@@ -371,10 +372,9 @@ test('target grade: default, labelled, updates live without losing focus or savi
     assert.equal(result.getAttribute('aria-live'), 'polite');
     assert.equal(result.textContent, 'You need 83.8% on the remaining 40% (33.5 out of 40 on Final) to get an A-.');
 
-    const before = a.raw();
     choose(a, select, 'B');
     assert.equal(result.textContent, 'You need 58.8% on the remaining 40% (23.5 out of 40 on Final) to get a B.');
-    assert.equal(a.raw(), before);
+    assert.equal(JSON.parse(a.raw()).semesters[0].courses[0].target, 'B');
 
     const score = a.q('.component-score');
     score.focus();
@@ -383,6 +383,7 @@ test('target grade: default, labelled, updates live without losing focus or savi
     assert.equal(a.q('.component-score'), score);
     assert.equal(result.textContent, 'You need 51.3% on the remaining 40% (20.5 out of 40 on Final) to get a B.');
     assert.equal(select.value, 'B');
+    choose(a, select, 'A-'); // back to the default, which is not written
     assert.ok(!a.raw().includes('target'));
     assert.deepEqual(a.errs, []);
 });
@@ -413,21 +414,16 @@ test('target grade: every kind of sentence, and names as plain text', async () =
     assert.equal(a.q('.target-result img'), null);
 });
 
-test('target grade: partly added weight, hidden in Quick Add, kept across edits but not reloads', async () => {
+test('target grade: partly added weight, hidden in Quick Add, kept across edits and reloads', async () => {
     const a = await boot([S('s', C('A', { components: [part('Midterm', '80', '100', '60'), part('Quiz', '', '10', '15')] }))]);
     assert.equal(a.q('.target-result').textContent,
         "You need 91.3% on the remaining 40% (including 25% you haven't added yet) to get an A-.");
     choose(a, a.q('.target-grade'), 'C');
-    const toggle = quick => {
-        const mode = a.q('.mode-toggle-input');
-        mode.checked = quick;
-        mode.dispatchEvent(new a.w.Event('change', { bubbles: true }));
-    };
-    toggle(true);
-    assert.ok(a.q('.target-row').closest('.hidden'));
-    toggle(false);
+    a.q('.mode-btn').click();
+    assert.ok(a.q('.target-row').closest('.quick-add-mode, .detailed-mode').classList.contains('hidden'));
+    a.q('.mode-btn').click();
     a.q('.add-component-btn').click();
     assert.equal(a.q('.target-grade').value, 'C');
     const b = await boot(a.raw());
-    assert.equal(b.q('.target-grade').value, 'A-');
+    assert.equal(b.q('.target-grade').value, 'C');
 });

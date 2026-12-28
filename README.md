@@ -4,33 +4,34 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 
 ### 👉 [Open the Grade Tracker](https://toi2.github.io/grade_tracker/)
 
-![The tracker on a computer: the CGPA planner, the CGPA trend chart and two example courses](docs/screenshot.png)
+![The tracker on a computer in the dark theme: the three buttons at the top, Coming up, the CGPA planner, degree progress, the CGPA trend chart and a semester’s courses, one to a line](docs/screenshot.png)
 
-<img src="docs/screenshot-phone.png" alt="The tracker on a phone, showing an example course with its grade, weight chart and target grade" width="260">
+<img src="docs/screenshot-phone.png" alt="The tracker on a phone: an open course with its components one to a line under the labels Name, Score, Out of and Wt %" width="260">
 
 *The courses in these pictures are made up.*
 
 ## What it does
 
-- Works out each course grade from your quizzes, assignments, midterm and final.
+- Works out each course grade from your quizzes, assignments, exams and more, grouped by type.
+- Counts only your best marks in a group, such as best 3 of 4 quizzes.
 - Shows your semester CGPA and overall CGPA live.
-- Tells you what you still need in a course to reach a target grade.
-- Plans the average you need for a goal CGPA, and charts your CGPA over the semesters.
-- Leaves retaken courses out, and lets you change the grading scale.
+- Tells you what you still need in a course to reach a target grade, and what your CGPA would be with other grades.
+- Plans the average you need for a goal CGPA, charts your CGPA, and shows how far you are through your degree.
+- Lists what is due, and reuses or shares a course's setup.
 - Fills in past semesters from a BRAC University grade sheet PDF.
-- Can fetch that PDF from Connect for you, with an optional browser add-on.
-- Lets you undo deletes, imports and grading scale changes for 8 seconds.
+- Prints a summary, in a dark or light theme, and works offline.
 - Saves everything in your own browser.
-- [Works offline and can go on your home screen](#use-it-offline-and-on-your-home-screen).
 
-## How to use it
+**Contents:** [Add your courses](#add-your-courses) · [Plan ahead](#plan-ahead) · [Find your way around](#find-your-way-around) · [Your data](#your-data) · [How the grades are worked out](#how-the-grades-are-worked-out) · [Report a problem](#report-a-problem-or-suggest-something) · [For developers](#for-developers)
 
-### 1. Add your past semesters
+## Add your courses
+
+### Past semesters
 
 **With a grade sheet (BRAC University):**
 
 1. Download your grade sheet PDF from Connect.
-2. Click **Import Grade Sheet** and choose the PDF.
+2. Click **Import grades**, then **Import Grade Sheet**, and choose the PDF.
 3. Check the preview. You can untick courses or correct names, credits and grade points.
 4. Look at the line at the bottom. It tells you whether the CGPA matches the one on your sheet.
 5. Click **Add to tracker**.
@@ -38,67 +39,88 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 **With Sync from Connect (optional add-on, for computers):**
 
 1. Install the add-on, following [extension/README.md](extension/README.md). It is not in any browser's add-on store.
-2. Click **Sync from Connect**. Connect opens in a new tab.
+2. Click **Import grades**, then **Sync from Connect**. Connect opens in a new tab.
 3. Sign in there if asked, then open your grade sheet.
 4. You are brought back to the tracker with the same preview as above. Nothing is added until you click **Add to tracker**.
 
-If the add-on is not found, **Sync from Connect** opens a short guide to downloading the PDF yourself and choosing it with **Import Grade Sheet**.
+If the add-on is not found, **Sync from Connect** opens a short guide to downloading the PDF yourself and choosing it there.
 
 **By hand:**
 
 1. Click **Add New Semester** and type its name, such as `Spring 2026`.
 2. Click **Add Course** and enter the course name and credits.
-3. Switch the course to **Quick Add** and enter the grade points you got, such as `3.7`.
+3. Press **I already know my grade** and enter the grade points you got, such as `3.7`. (Later, the course’s **⋯** menu has **Enter grade points instead** and **Enter marks instead**.)
 
-### 2. Track your current semester
+### This semester
 
-1. Add a semester and a course, and leave the course on **Detailed**.
-2. Click **Add Component** for each quiz, assignment or exam.
+1. Add a semester and a course.
+2. For each quiz, assignment or exam, choose its group and click **Add**. The list stays on the group you last used. The groups are Quizzes, Assignments, Labs, Presentations, Projects, Midterm, Final, Attendance and Other.
 3. Fill in the boxes:
    - **Score:** the marks you got. Leave it blank until you have them.
-   - **Out Of:** the full marks.
-   - **Wt. %:** how much it counts towards the course.
-4. Add **Bonus Marks** if your teacher gave any. They are added to the final percentage.
+   - **Out of:** the full marks.
+   - **Wt %:** how much it counts towards the course.
+4. If your teacher gave bonus marks, open the course’s **⋯** menu and choose **Bonus marks**. They are added to the final percentage.
 
-**Total Weight** turns green when your components add up to 100%, and red if they go over. The **–** button beside a component deletes it.
+A course is one line until you press it, showing its credits and grade. A new course opens by itself.
 
-### 3. See what you need for a grade
+Each component is one line, under the column names, on a phone too. **Total Weight** turns green when your components add up to 100%, and red if they go over. The **⋯** button on a component lets you move it to another group, give it a due date or **Delete** it.
 
-Each course on **Detailed** has a **Target grade** box. It starts at A-.
+### Only the best marks count
 
-1. Pick the grade you want.
-2. Read the line under it, such as `You need 78.4% on the remaining 40% to get an A-.`
+If your teacher counts only some of them, such as the best 3 of 4 quizzes:
 
-- It changes as you type your marks.
-- If one component is left, it also shows the marks you need, such as `33.5 out of 40`.
-- If your weights add up to less than 100%, the rest is counted as work you have not added yet.
-- Your choice is not saved. It goes back to A- when you reload the page.
+1. Add at least 2 components to the group. **Count** then appears beside the group's name; set it to **Best 3**. (On the narrowest phones the word "Count" is left out.)
+2. Type **Weight % for the group**: what all the counted ones are worth together. It starts as the sum of the weights you had.
+
+Each of the 3 places is then worth a third of that weight. The highest percentages count (on a tie, the one higher up), and the rest say **Not counted**. The components' own weights are kept, and come back if you set **Count** to **All**.
 
 ### Retaken courses
 
-BRAC University counts only your latest attempt at a course. On the **earlier** attempt, tick **Retaken later (don't count)**.
+BRAC University counts only your latest attempt at a course. On the **earlier** attempt, open the course’s **⋯** menu and choose **Retaken later**. A ticked box then stays on the card; untick it to count the course again.
 
 - The course is left out of its semester CGPA and your overall CGPA, and so out of the planner and the trend chart. It still shows its own grade, and the card says it is not counted.
-- When two semesters have the same course code, such as `CSE110`, the earlier course gets a reminder. Nothing is ever ticked for you. This needs a season and year in both semester names, such as `Spring 2026`.
+- When two semesters have the same course code, such as `CSE110`, the earlier course is marked **Retaken?** and its card shows the box with a reminder. Nothing is ever ticked for you. This needs a season and year in both semester names, such as `Spring 2026`.
 - Replacing a semester by importing a grade sheet clears its ticks.
 
 ### Changing the grading scale
 
 The tracker starts with BRAC University's scale, shown [below](#how-the-grades-are-worked-out). If yours is different:
 
-1. Click **Grading scale**.
+1. Click **Menu**, then **Grading scale**.
 2. For each grade, set its letter, minimum %, grade points and whether it **rounds up** (a mark up to 0.5 below the minimum counts). Use **Add grade** and **Delete** for more or fewer rows.
 3. Click **Save**. You can undo it for 8 seconds.
 
 - The one scale applies to every course. Anything below the lowest row is an F with 0 points.
 - The highest points in your scale becomes the maximum CGPA.
-- Grade points you typed into **Quick Add** courses are not converted. Any above the new maximum stop counting, and you are told how many before you save.
+- Grade points you typed in for a course are not converted. Any above the new maximum stop counting, and you are told how many before you save.
 - Grade sheet import always reads the sheet's own points, which are on BRAC University's 4-point scale.
 - **Reset to BRAC University scale** and then **Save** puts it back.
 
-### 4. Plan for a goal CGPA
+### Reuse or share a course's setup
 
-The **CGPA planner** appears above your semesters once you have added one.
+On a course with components, open its **⋯** menu and click **Copy setup**. A setup is the course name, credits, components (name, group, Out of, weight) and best-of.
+
+- **Add it to your tracker:** choose a semester and click **Add course** for a new course with no marks. Due dates are not copied.
+- **Link for classmates:** click **Copy link** and send it. Tick **Include due dates** if you want them in it. Whoever opens it sees a preview, and nothing is added until they click **Add**.
+
+## Plan ahead
+
+### What you need for a grade
+
+Each course with marks entered by component has a **Target grade** box. It starts at A-.
+
+1. Pick the grade you want.
+2. Read the line under it, such as `You need 78.4% on the remaining 40% to get an A-.`
+
+- It changes as you type your marks.
+- If one component is left, it also shows the marks you need, such as `33.5 out of 40`.
+- With a best-of group, it assumes the same percentage on everything still unmarked, including a spare quiz that could replace a lower mark.
+- If your weights add up to less than 100%, the rest is counted as work you have not added yet.
+- Your choice is saved with the course.
+
+### A goal CGPA
+
+The **CGPA planner** box appears above your semesters once you have added one. Press its title to open it.
 
 1. Type your **Goal CGPA**, such as `3.80`.
 2. Type the **Credits still to take**. Do not include courses that already have marks in the tracker.
@@ -107,7 +129,7 @@ The **CGPA planner** appears above your semesters once you have added one.
 - It uses your overall CGPA, including estimates for courses still in progress.
 - The two boxes are remembered in your browser. They are not part of your backup file.
 
-### 5. See your CGPA trend
+### Your CGPA trend
 
 The **CGPA trend** box shows your semester GPA (dashed line) and overall CGPA (solid line), oldest semester first.
 
@@ -115,22 +137,77 @@ The **CGPA trend** box shows your semester GPA (dashed line) and overall CGPA (s
 - Semesters are ordered by the year and season in their names, such as `Spring 2026`. Names without a year go last.
 - Point at or tap the chart for the figures, or open **Show as a table**.
 
-### 6. Keep a backup
+### What-if grades
+
+1. Click **What-if**.
+2. On any course’s line, choose a grade under **What if**.
+3. Compare **Real CGPA** with **What-if CGPA** in the box, which stays at the top as you scroll. Semesters you changed show their own what-if figure.
+
+**Reset** clears the choices and **Done** closes it. Nothing you pick is saved, and your real CGPA, planner, chart and backup never use it.
+
+### Degree progress
+
+Type the **Total credits your degree needs** to see credits done, in progress and left.
+
+- **Done:** courses with points above 0 that are finished (typed-in grade points, or marks for the full 100%).
+- **In progress:** other courses that are not failed or retaken, even without marks. A finished F earns nothing.
+- The button copies a figure into the planner's **Credits still to take**: what you need, minus courses already in your CGPA, plus finished Fs, which you must earn again.
+
+### Coming up
+
+Give a component a due date (under its **⋯**) and it is listed under **Coming up** until you enter its score, soonest first. The first 3 show; **Show all** lists the rest. Late ones say how late they are. Tap one to open its course and jump to its Score box. It only shows while you have the page open.
+
+## Find your way around
+
+Three buttons at the top:
+
+| Button | What it does |
+|---|---|
+| **Import grades** | **Import Grade Sheet** (your grade sheet PDF), **Sync from Connect** (fetches that PDF, with the add-on) or **Import Data** (a [backup](#keep-a-backup)) |
+| **What-if** | Tries out [other grades](#what-if-grades). Shown once you have a course |
+| **Menu** | Everything below |
+
+In **Menu**:
+
+| Button | What it does |
+|---|---|
+| **Rearrange** | Moves semesters and courses |
+| **Sort by Date** | Puts the newest semester first |
+| **Collapse all** | Collapses every semester, or expands them |
+| **Grading scale** | Edits [the grading scale](#changing-the-grading-scale) |
+| **Theme** | **Dark** (the default), **Light** or **Match device** |
+| **Export Data** | Saves a [backup](#keep-a-backup) |
+| **Print summary** | [Prints your grades](#print-a-summary) |
+| **Report a problem** | [Opens GitHub](#report-a-problem-or-suggest-something) |
+
+Before you have any semesters, **Import grades** and **Add New Semester** are in the middle of the page.
+
+- **Rearrange** shows up and down buttons on each semester and course, and lets you drag them (on touch screens, by the dotted grip). A course can move into the next or previous semester. Press **Done** in the bar at the top to finish.
+- Press a course's line to open or close it. Several can be open at once.
+- **Delete semester** is under the semester's **⋯**, and **Delete course** under the course's.
+- The boxes above your semesters open and close by their titles, and stay as you left them. The planner, trend and progress boxes start closed.
+- The arrow beside a semester's name collapses it.
+- **Search**, shown once you have 2 semesters, finds a course or semester by name. While you type, choose **All**, **Semesters** or **Courses** to narrow it.
+- Deletes, imports, added shared courses and grading scale changes can be undone for 8 seconds.
+
+### Print a summary
+
+Click **Menu**, then **Print summary**, or press Ctrl+P (⌘P on a Mac). To get a PDF, choose **Save as PDF** in the print window.
+
+The page lists your overall CGPA and the credits counted, then each semester's courses with credits, grade, points and notes such as **In progress (estimate)** or **Retaken, not counted**. It is black on white, says that it is unofficial and not a BRAC University document, and leaves out what-if figures. A course with typed-in grade points gets a letter only if its points belong to just one grade (4.0 could be A or A+, so it gets none).
+
+## Your data
+
+### Keep a backup
 
 Your grades are saved only in the browser you use. Clearing the browser's data deletes them.
 
-- **Export Data** saves a backup file with your semesters, courses, retake ticks and grading scale.
-- **Import Data** loads that file, on this device or another one. It replaces what is in the tracker, including the grading scale: a file without one means the BRAC University scale.
-- A backup that uses retake ticks or your own scale cannot be opened by an older copy of the tracker. Reload the page to get the latest version.
+- **Menu**, then **Export Data**, saves a backup file with your semesters, courses, retake ticks, target grades and grading scale.
+- A reminder appears at the bottom if your grades changed and your last export was 30 days ago (or, if you never exported, 7 days after your first change). **Later** hides it for 7 days.
+- **Import grades**, then **Import Data**, loads that file, on this device or another one. It replaces what is in the tracker, including the grading scale: a file without one means the BRAC University scale.
+- A backup, or saved data, that uses retake ticks, your own scale, best-of, due dates, a chosen target grade or a group you picked yourself cannot be opened by an older copy of the tracker. Reload the page to get the latest version.
 
-### Other buttons
-
-- **Sort by Date** puts the newest semester first.
-- **Rearrange** shows up and down buttons on each semester and course, and lets you drag them (on touch screens, by the grip). A course can move into the next or previous semester. Press **Done** to finish.
-- The arrow beside a semester's name collapses it, and **Collapse all** collapses every one.
-- **Search** finds a course or semester by name. Choose **All**, **Semesters** or **Courses** to narrow it.
-
-## Use it offline and on your home screen
+### Use it offline and on your home screen
 
 Open the tracker once while online. It keeps a copy of itself in your browser, so after that it opens without internet, including **Import Grade Sheet**. Getting your grade sheet from Connect, with **Sync from Connect** or by hand, still needs internet.
 
@@ -140,14 +217,24 @@ To give it an icon of its own:
 - **iPhone (Safari):** tap **Share**, then **Add to Home Screen**.
 - **Computer (Chrome or Brave):** use the install icon at the right of the address bar, or the browser's menu. Firefox on a computer cannot install it, but it still opens offline.
 
-**On an iPhone, the home screen app keeps its own saved data**, separate from Safari's. To bring your grades over, click **Export Data** in Safari, then **Import Data** in the home screen app.
+**On an iPhone, the home screen app keeps its own saved data**, separate from Safari's. To bring your grades over, open **Menu** and click **Export Data** in Safari, then **Import grades** and **Import Data** in the home screen app.
 
 When the tracker has been updated, a bar says **A new version is ready.** Click **Reload** to switch to it, or **Later** to carry on. Your grades stay as they are.
+
+### Your privacy
+
+- Your grades and grade sheet are never uploaded. The PDF is read inside your browser.
+- Your name and student ID on the grade sheet are not saved.
+- There are no accounts, ads or tracking.
+- A shared course link holds the course name, credits, component names, groups, Out of, weights, best-of and, only if you tick it, due dates. It never holds scores, bonus marks, grades, targets, semesters or retake ticks. Check the names you typed before sharing: anyone with the link can read them. The setup is after the `#`, which your browser does not send to the website.
+- The copy kept for offline use holds only the tracker's own files, never your grades.
+- The optional add-on never sees your password. It only passes your grade sheet PDF from the Connect tab to the tracker tab. [Details](extension/README.md#privacy).
 
 ## How the grades are worked out
 
 1. Each component with a score counts by its weight. Example: 8 out of 10 with a weight of 20 gives 16 of 20.
 2. The course percentage uses **only the components that have scores so far**, so it is an estimate until the course ends. Bonus marks are then added.
+   - In a best-of group, each of the N places is worth the group weight divided by N. Only the N highest scored marks fill them; empty places count as work still to do. The whole group weight counts towards Total Weight.
 3. The percentage becomes grade points using your grading scale, which starts as the table below.
 4. CGPA is the average of the grade points, with each course counted by its credits. Courses without marks are left out, and so are courses ticked as retaken, in both semester and overall CGPA.
 
@@ -171,19 +258,17 @@ A mark up to 0.5 below a cut-off is rounded up, so 84.5 counts as 85. The except
 
 If a grade sheet shows a retaken course, only the latest attempt is ticked. You can change this in the preview.
 
-## Your privacy
+## Report a problem or suggest something
 
-- Your grades and grade sheet are never uploaded. The PDF is read inside your browser.
-- Your name and student ID on the grade sheet are not saved.
-- There are no accounts, ads or tracking.
-- The copy kept for offline use holds only the tracker's own files, never your grades.
-- The optional add-on never sees your password. It only passes your grade sheet PDF from the Connect tab to the tracker tab. [Details](extension/README.md#privacy).
+Click **Menu**, then **Report a problem**, or go straight to [the new issue page](https://github.com/toi2/grade_tracker/issues/new/choose) and pick **Problem** or **Idea**.
+
+You need a free GitHub account, and **issues are public**: do not include your name, student ID, grades or grade sheet. The app adds nothing about you to the link.
 
 ## Good to know
 
 - This is a student project. It is not an official BRAC University service, and your official grade sheet is always the correct record.
 - Grade sheet import was checked against a real one-page sheet. Sheets with retakes, fails, withdrawals or several pages have only been tested with made-up examples, so check the preview carefully.
-- On touch screens, press **Rearrange**, then drag a semester or course by its dotted grip. This has only been tested on an emulated phone, not a real one; the up and down buttons do the same job.
+- On touch screens, open **Menu** and press **Rearrange**, then drag a semester or course by its dotted grip. This has only been tested on an emulated phone, not a real one; the up and down buttons do the same job.
 
 ## For developers
 
@@ -192,7 +277,7 @@ It is a static site: plain HTML, CSS and JavaScript, with no server.
 ```
 npm ci              # install the development tools
 npm start           # open http://localhost:8000 (needs Python 3)
-npm test            # run the tests
+npm test            # run the tests (CI runs them on every push)
 npm run build:css   # rebuild the CSS after changing Tailwind classes
 npm run build:sw    # update the offline file list: run after changing any served file
 npm run build:icons # redraw the icons in icons/
@@ -208,6 +293,18 @@ The service worker is not used on `localhost` or `127.0.0.1`, so you never see s
 | `js/grades.js` | Grade and CGPA maths |
 | `js/planner.js` | Planner and trend maths |
 | `js/insights.js` | The planner and trend boxes |
+| `js/whatif.js` | What-if grades |
+| `js/share.js` | A course's setup and its link |
+| `js/share-dialog.js` | The Copy setup and shared course dialogs |
+| `js/progress.js` | The degree progress box |
+| `js/deadlines.js` | The Coming up box |
+| `js/backup.js` | The backup reminder |
+| `js/bar.js` | The bar along the bottom |
+| `js/boxes.js` | Remembers which boxes are open |
+| `js/menu.js` | The buttons that open a small panel |
+| `js/theme.js` | The dark and light themes. The colours themselves are in `styles.css` |
+| `js/print.js` | The printable summary |
+| `js/report-dialog.js` | The Report a problem dialog |
 | `js/store.js` | Saving, loading, import and export |
 | `js/gradesheet.js` | Reads semesters and courses from grade sheet text |
 | `js/pdf-read.js` | Gets the text out of a PDF |
@@ -215,9 +312,11 @@ The service worker is not used on `localhost` or `127.0.0.1`, so you never see s
 | `js/scale-dialog.js` | The grading scale editor |
 | `js/connect-sync.js` | The Sync from Connect button |
 | `js/connect-help.js` | The help shown when the add-on is not found |
+| `.github/ISSUE_TEMPLATE/` | The problem and idea forms on GitHub |
 | `extension/` | The optional browser add-on |
 | `scripts/build-extension.mjs` | Builds the add-on |
 | `js/ui.js` | The page and its buttons |
+| `js/main.js` | Starts the app |
 | `js/offline.js` | Starts the service worker and offers updates |
 | `sw.js` | Keeps a copy of the app for offline use |
 | `manifest.webmanifest`, `icons/` | The home screen name and icons |
