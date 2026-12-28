@@ -62,7 +62,7 @@ async function boot(semesters = [], { lines = SHEET, readPdf } = {}) {
 }
 
 const C = (name, manualCGPA = '2.00') =>
-    ({ name, credits: '3', components: [{ name: '', score: '', outOf: '', weight: '' }], manualCGPA, bonusMarks: '0', mode: 'quick' });
+    ({ name, credits: '3', components: [], manualCGPA, bonusMarks: '0', mode: 'quick' });
 const S = (name, ...courses) => ({ name, courses });
 const N = semesters => semesters.map(s => [s.name, s.courses.map(c => c.name)]);
 

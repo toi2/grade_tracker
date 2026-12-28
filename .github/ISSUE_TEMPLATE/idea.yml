@@ -1,0 +1,24 @@
+name: Idea
+description: Something you would like the tracker to do
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Do not include your name, student ID, grades or grade sheet.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: What would it help you do?
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer, and which browser?
+      placeholder: "iPhone, Safari"

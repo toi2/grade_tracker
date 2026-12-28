@@ -35,7 +35,7 @@ export const openScaleDialog = (window, scale, quickPoints, onSave) => {
     actions.append(add, reset);
     body.append(
         make('p', 'sheet-note', 'A mark below the lowest row is an F with 0 points. "Rounds up" also counts a mark up to 0.5 below the minimum.'),
-        make('p', 'sheet-note', 'Grade points typed into Quick Add courses are not converted.'),
+        make('p', 'sheet-note', 'Grade points you typed in for a course are not converted.'),
         list,
         actions
     );
@@ -82,7 +82,7 @@ export const openScaleDialog = (window, scale, quickPoints, onSave) => {
             const top = maxPoints(result.scale);
             const above = quickPoints.filter(points => points > top).length;
             if (above) {
-                message = `${above} Quick Add ${above === 1 ? 'value is' : 'values are'} above the new maximum of ${top} and will not count.`;
+                message = `${above} typed-in ${above === 1 ? 'grade point is' : 'grade points are'} above the new maximum of ${top} and will not count.`;
                 problem = true;
             }
         }

@@ -1,0 +1,29 @@
+name: Problem
+description: Something does not work or looks wrong
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Do not include your name, student ID, grades or grade sheet. If a screenshot helps, make one with made-up courses.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer, and which browser?
+      placeholder: "Android phone, Chrome"
+    validations:
+      required: true

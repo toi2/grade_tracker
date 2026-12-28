@@ -107,12 +107,12 @@ test('Import Grade Sheet closes the help and opens the file picker within the cl
 });
 
 // Escape is the browser's own: it closes a modal dialog, which fires the same close event
-test('Close or Escape removes the help and returns to the button', async () => {
+test('Close or Escape removes the help and returns to the Import grades button', async () => {
     for (const shut of [a => a.q('.help-close').click(), a => a.q('dialog').close()]) {
         const a = await unanswered();
         shut(a);
         assert.ok(!a.q('dialog'));
-        assert.equal(a.w.document.activeElement, a.q('#connect-sync-btn'));
+        assert.equal(a.w.document.activeElement, a.q('#import-menu-btn'));
     }
 });
 

@@ -17,6 +17,14 @@ export const GRADE_SCALE = [
     [50, 'D-', 0.7, true]
 ];
 
+export const DEFAULT_TARGET = 'A-';
+
+// The target if the scale has that letter; otherwise A-, or else the third row
+export const targetIn = (scale, target) => {
+    const letters = scale.map(row => row[1]);
+    return [target, DEFAULT_TARGET].find(letter => letters.includes(letter)) ?? letters[Math.min(2, letters.length - 1)];
+};
+
 // Marks that add up to a cut-off exactly can come out a hair below it in floating point
 // (56.5 out of 100 gives 56.49999999999999), so allow for that.
 const FLOAT_NOISE = 1e-9;
@@ -82,27 +90,104 @@ export const validateScale = (rows) => {
 export const toNumber = (text) =>
     /^-?(\d+|\d*\.\d+)([eE][+-]?\d+)?$/.test(text) ? Number(text) : NaN;
 
-const chartCategory = (name) => {
-    const lower = name.toLowerCase();
-    if (lower.includes('assign')) return 'Assignments';
-    if (lower.includes('quiz')) return 'Quizzes';
-    if (lower.includes('midterm') || lower.includes('final') || lower.includes('exam')) return 'Exams';
-    if (lower.includes('particip') || lower.includes('attend')) return 'Participation';
-    return 'Other';
+// The component groups, in the order they are shown: [key (saved), heading, name of a new row]
+export const GROUPS = [
+    ['quiz', 'Quizzes', 'Quiz'],
+    ['assignment', 'Assignments', 'Assignment'],
+    ['lab', 'Labs', 'Lab'],
+    ['presentation', 'Presentations', 'Presentation'],
+    ['project', 'Projects', 'Project'],
+    ['midterm', 'Midterm', 'Midterm'],
+    ['final', 'Final', 'Final'],
+    ['attendance', 'Attendance', 'Attendance'],
+    ['other', 'Other', 'Item']
+];
+
+// The first that matches wins: "Lab Final" is lab work, "Project Presentation" is a presentation
+// and "Final Project" a project
+const GROUP_WORDS = [
+    ['lab', /\b(labs?|laboratory)\b/],
+    ['presentation', /\b(presentations?|viva)\b/],
+    ['project', /\bprojects?\b/],
+    ['quiz', /\b(quiz|quizzes|quizes|ct|class tests?)\b/],
+    ['assignment', /\b(assignments?|assign|assgn|asgn|homeworks?|hw)\b/],
+    ['midterm', /\b(mid|mids|midterms?)\b/],
+    ['final', /\bfinals?\b/],
+    ['attendance', /\b(attendance|participation)\b/]
+];
+
+// For data without a group. Whole words only, and digits separate words: "CT2" is a class test
+export const inferGroup = (name) => {
+    const words = (name.toLowerCase().match(/[a-z]+/g) ?? []).join(' ');
+    return GROUP_WORDS.find(([, pattern]) => pattern.test(words))?.[0] ?? 'other';
 };
 
-// Weight total and weight per chart category, counting every component that has a weight.
-export const weightSummary = (components) => {
+export const groupOf = (component) => component.group ?? inferGroup(component.name);
+
+export const isDate = (text) => {
+    if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+    const date = new Date(`${text}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+};
+
+export const isMarked = (component) => !Number.isNaN(toNumber(component.score)) && toNumber(component.outOf) > 0;
+
+const inBestOf = (course, component) => Boolean(course.bestOf?.[groupOf(component)]);
+
+// The groups where only the best marks count. counted holds the highest percentages, earlier
+// rows first on a tie. weight is for the whole group (NaN if blank), split over `count` places.
+export const bestGroups = (course) => Object.entries(course.bestOf ?? {}).map(([key, { count, weight }]) => {
+    const items = course.components.filter(component => groupOf(component) === key);
+    const counted = items.filter(isMarked)
+        .map(component => ({ component, ratio: toNumber(component.score) / toNumber(component.outOf) }))
+        .sort((a, b) => b.ratio - a.ratio)
+        .slice(0, count);
+    return { key, count, weight: toNumber(weight), items, counted };
+});
+
+// Weight total and weight per group heading. A best-of group has one weight, however many rows.
+export const weightSummary = (components, bestOf = {}) => {
     let totalWeight = 0;
-    const categories = {};
-    components.forEach(component => {
-        const weight = toNumber(component.weight);
+    const sums = {};
+    const add = (key, weight) => {
         if (Number.isNaN(weight)) return;
         totalWeight += weight;
-        const category = chartCategory(component.name);
-        categories[category] = (categories[category] || 0) + weight;
+        sums[key] = (sums[key] || 0) + weight;
+    };
+    components.forEach(component => {
+        const key = groupOf(component);
+        if (!bestOf[key]) add(key, toNumber(component.weight));
+    });
+    Object.entries(bestOf).forEach(([key, { weight }]) => add(key, toNumber(weight)));
+
+    const categories = {};
+    GROUPS.forEach(([key, heading]) => {
+        if (key in sums) categories[heading] = sums[key];
     });
     return { totalWeight, categories };
+};
+
+// The weight that has marks, and the score earned on it, with the best-of rules
+export const markedSums = (course) => {
+    let weightedScore = 0;
+    let markedWeight = 0;
+    course.components.forEach(component => {
+        const score = toNumber(component.score);
+        const outOf = toNumber(component.outOf);
+        const weight = toNumber(component.weight);
+        if (!inBestOf(course, component) && !Number.isNaN(weight) && !Number.isNaN(score) && outOf > 0) {
+            weightedScore += (score / outOf) * weight;
+            markedWeight += weight;
+        }
+    });
+    bestGroups(course).forEach(({ count, weight, counted }) => {
+        if (Number.isNaN(weight)) return;
+        counted.forEach(({ ratio }) => {
+            weightedScore += ratio * (weight / count);
+            markedWeight += weight / count;
+        });
+    });
+    return { weightedScore, markedWeight };
 };
 
 // { percent, letter, cgpa }. cgpa is null when the course has nothing to count;
@@ -113,18 +198,7 @@ export const courseResult = (course, scale = GRADE_SCALE) => {
         return { percent: null, letter: null, cgpa: manual >= 0 && manual <= maxPoints(scale) ? manual : null };
     }
 
-    let weightedScore = 0;
-    let markedWeight = 0;
-    course.components.forEach(component => {
-        const score = toNumber(component.score);
-        const outOf = toNumber(component.outOf);
-        const weight = toNumber(component.weight);
-        if (!Number.isNaN(weight) && !Number.isNaN(score) && outOf > 0) {
-            weightedScore += (score / outOf) * weight;
-            markedWeight += weight;
-        }
-    });
-
+    const { weightedScore, markedWeight } = markedSums(course);
     if (!(markedWeight > 0)) return { percent: null, letter: null, cgpa: null };
 
     const percent = (weightedScore / markedWeight) * 100 + (toNumber(course.bonusMarks) || 0);
@@ -132,9 +206,24 @@ export const courseResult = (course, scale = GRADE_SCALE) => {
     return { percent, letter, cgpa: points };
 };
 
+// The smallest number of tenths that passes a test which is false at 0 and, once true, stays true
+const smallestTenths = (passes) => {
+    let low = 0;
+    let high = 1000;
+    while (!passes(high) && high < 1e9) [low, high] = [high, high * 2];
+    while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (passes(middle)) high = middle;
+        else low = middle;
+    }
+    return high;
+};
+
 // What must be scored on the unmarked work to finish with the target grade.
 // Every answer is checked by filling that work in and asking courseResult, so the two agree.
 // status: 'weights' (cannot answer), 'final' (nothing left), 'secured', 'needed' or 'impossible'.
+// With best-of groups the answer is no longer linear in the percentage, so it is searched for.
+// items then names the unmarked rows that could only replace a mark that already counts.
 export const targetNeed = (course, target, scale = GRADE_SCALE) => {
     const rank = (letter) => scale.findIndex(row => row[1] === letter);
     const [cutOff, , , roundsUp] = scale[rank(target)];
@@ -156,7 +245,7 @@ export const targetNeed = (course, target, scale = GRADE_SCALE) => {
         const score = toNumber(component.score);
         const outOf = toNumber(component.outOf);
         const weight = toNumber(component.weight);
-        if (Number.isNaN(weight)) return;
+        if (inBestOf(course, component) || Number.isNaN(weight)) return;
         if (weight < 0) negative = true;
         totalWeight += weight;
         if (!Number.isNaN(score) && outOf > 0) {
@@ -168,50 +257,85 @@ export const targetNeed = (course, target, scale = GRADE_SCALE) => {
         }
     });
 
+    let best = false;
+    const places = []; // best-of places that no row has been added for yet
+    const spares = []; // unmarked rows of groups whose places are all taken by marks
+    bestGroups(course).forEach(({ key, count, weight, items, counted }) => {
+        if (Number.isNaN(weight)) return;
+        best = true;
+        if (weight < 0) negative = true;
+        totalWeight += weight;
+        counted.forEach(({ ratio }) => {
+            weightedScore += ratio * (weight / count);
+            markedWeight += weight / count;
+        });
+        if (!(weight > 0)) return;
+        unmarkedWeight += (count - counted.length) * (weight / count);
+        const open = items.filter(component => !isMarked(component));
+        open.forEach(component => {
+            unmarked.push({ component, index: course.components.indexOf(component), outOf: toNumber(component.outOf) });
+            if (counted.length === count) spares.push(component);
+        });
+        for (let left = count - (items.length - open.length) - open.length; left > 0; left--) places.push(key);
+    });
+
     if (negative || totalWeight > 100 + slack) return { status: 'weights', totalWeight, negative };
 
     const missing = 100 - totalWeight > slack ? 100 - totalWeight : 0;
     const remaining = unmarkedWeight + missing;
-    if (remaining === 0) {
-        const { percent } = courseResult(course, scale);
-        return { status: 'final', percent, met: meets(percent) };
-    }
 
-    const reachesWith = (components) =>
-        meets(courseResult({ ...course, mode: 'detailed', components }, scale).percent);
-    // Every unmarked component, and the weight not entered yet, at the same percentage
-    const reaches = (percent) => {
+    // Every unmarked row and place, and the weight not entered yet, at the same percentage
+    const filledAt = (percent) => {
         const filled = { score: String(percent), outOf: '100' };
         const components = course.components.slice();
         unmarked.forEach(({ component, index }) => {
             components[index] = { ...component, ...filled };
         });
-        if (missing) components.push({ name: '', ...filled, weight: String(missing) });
-        return reachesWith(components);
+        places.forEach(group => components.push({ name: '', group, ...filled, weight: '' }));
+        // A group of its own, so that it is never taken for one of the best-of rows
+        if (missing) components.push({ name: '', group: 'none', ...filled, weight: String(missing) });
+        return components;
     };
+    const resultWith = (components) => courseResult({ ...course, mode: 'detailed', components }, scale);
+    const reachesWith = (components) => meets(resultWith(components).percent);
+    const reaches = (percent) => reachesWith(filledAt(percent));
+
+    // Marks may all be in while a spare best-of row could still replace a lower one
+    if (remaining === 0 && !(spares.length && resultWith(filledAt(100)).percent > resultWith(filledAt(0)).percent + slack)) {
+        const { percent } = courseResult(course, scale);
+        return { status: 'final', percent, met: meets(percent) };
+    }
 
     const bonus = toNumber(course.bonusMarks) || 0;
-    const exact = (((threshold - bonus) * (markedWeight + remaining)) / 100 - weightedScore) / remaining * 100;
-    const answer = { exact, remaining, missing, marks: null };
+    const exact = best ? null
+        : (((threshold - bonus) * (markedWeight + remaining)) / 100 - weightedScore) / remaining * 100;
+    const answer = { exact, remaining, missing, marks: null, ...(best && { items: spares.map(item => item.name) }) };
     if (reaches(0)) return { ...answer, status: 'secured' };
 
     // Round up to one decimal; the small allowance stops an exact 80 becoming 80.1
     const roundUp = (value) => Math.max(Math.ceil(value * 10 - 1e-7), 1);
-    let tenths = roundUp(exact);
-    while (tenths <= 1000 && !reaches(tenths / 10)) tenths++;
+    let tenths;
+    if (best) {
+        tenths = smallestTenths(value => reaches(value / 10));
+    } else {
+        tenths = roundUp(exact);
+        while (tenths <= 1000 && !reaches(tenths / 10)) tenths++;
+    }
     if (tenths > 1000) return { ...answer, status: 'impossible', need: tenths / 10 };
     answer.need = tenths / 10;
 
     // With a single entered component left, also say it in marks
     const [last] = unmarked;
-    if (unmarked.length === 1 && !missing && last.outOf > 0) {
+    if (unmarked.length === 1 && !places.length && !missing && last.outOf > 0) {
         const reachesMarks = (score) => {
             const components = course.components.slice();
             components[last.index] = { ...last.component, score: String(score) };
             return reachesWith(components);
         };
         // "Out Of" can have more decimals than the answer, so full marks is the ceiling
-        let marksTenths = roundUp((exact / 100) * last.outOf);
+        let marksTenths = best
+            ? smallestTenths(value => reachesMarks(Math.min(value / 10, last.outOf)))
+            : roundUp((exact / 100) * last.outOf);
         let score = Math.min(marksTenths / 10, last.outOf);
         while (score < last.outOf && !reachesMarks(score)) score = Math.min(++marksTenths / 10, last.outOf);
         if (reachesMarks(score)) answer.marks = { score, outOf: last.outOf, name: last.component.name };
@@ -221,13 +345,14 @@ export const targetNeed = (course, target, scale = GRADE_SCALE) => {
 
 // Credits and unrounded grade points of the courses that count: those with a grade and credits,
 // except attempts that were retaken later (only the latest attempt counts).
-export const cgpaTotals = (courses, scale = GRADE_SCALE) => {
+// pretend maps a course to points that stand in for its own (the what-if figures only).
+export const cgpaTotals = (courses, scale = GRADE_SCALE, pretend = null) => {
     let points = 0;
     let credits = 0;
     courses.forEach(course => {
         const courseCredits = toNumber(course.credits);
         if (course.retaken) return;
-        const { cgpa } = courseResult(course, scale);
+        const cgpa = pretend?.get(course) ?? courseResult(course, scale).cgpa;
         if (cgpa !== null && courseCredits > 0) {
             points += cgpa * courseCredits;
             credits += courseCredits;

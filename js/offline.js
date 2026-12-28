@@ -1,6 +1,8 @@
 // Offline use and updates, through the service worker in sw.js. Everything here is extra:
 // where it is unsupported or fails, the tracker carries on without it.
 
+import { barMessage, bottomBar } from './bar.js';
+
 const CHECK_EVERY = 60 * 60 * 1000;
 const LOCAL = ['localhost', '127.0.0.1'];
 
@@ -14,17 +16,8 @@ export const initOffline = (window) => {
     let asked = false; // only the tab whose Reload was pressed reloads
     let bar = null;
 
-    const button = (className, text, action) => {
-        const element = document.createElement('button');
-        element.type = 'button';
-        element.className = className;
-        element.textContent = text;
-        element.addEventListener('click', action);
-        return element;
-    };
-
     const reload = () => {
-        bar.replaceChildren();
+        bar.hide('update');
         // Nothing waiting: another tab has already switched to the new version
         if (!registration.waiting) return location.reload();
         asked = true;
@@ -32,16 +25,10 @@ export const initOffline = (window) => {
     };
 
     const offer = () => {
-        const text = document.createElement('span');
-        text.textContent = 'A new version is ready.';
-        // Together, so that on a narrow screen they wrap as a pair
-        const actions = document.createElement('span');
-        actions.className = 'update-actions';
-        actions.append(
-            button('update-reload btn-primary', 'Reload', reload),
-            button('update-later btn-secondary', 'Later', () => bar.replaceChildren())
-        );
-        bar.replaceChildren(text, actions);
+        bar.show('update', ...barMessage(document, 'A new version is ready.', [
+            ['update-reload btn-primary', 'Reload', reload],
+            ['update-later btn-secondary', 'Later', () => bar.hide('update')]
+        ]));
     };
 
     // A first install has no older worker, so there is nothing to tell
@@ -58,11 +45,7 @@ export const initOffline = (window) => {
         } catch {
             return;
         }
-        // Empty until needed, so that screen readers notice what appears in it
-        bar = document.createElement('div');
-        bar.className = 'update-bar';
-        bar.setAttribute('role', 'status');
-        document.body.appendChild(bar);
+        bar = bottomBar(document);
 
         registration.addEventListener('updatefound', () => watch(registration.installing));
         watch(registration.installing);

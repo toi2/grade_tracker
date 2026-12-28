@@ -56,11 +56,11 @@ function boot(semesters, { chart = true, planner, blocked = false, reducedMotion
     };
 }
 
-test('hidden without semesters; shown, open and labelled with them', () => {
+test('hidden without semesters; shown, closed and labelled with them', () => {
     assert.equal(boot().hidden('insights'), true);
     const a = boot([S('New Semester')]);
     assert.equal(a.hidden('insights'), false);
-    assert.equal(a.qa('.insight-card').every(card => card.open), true);
+    assert.deepEqual(a.qa('.insight-card').map(card => card.open), [true, false, false, false]);
     assert.equal(a.q('#planner-result').getAttribute('aria-live'), 'polite');
     assert.equal(a.q('#trend-counted').textContent, 'Credits counted: 0');
     assert.equal(a.q('#trend-note').textContent, 'The chart appears once 2 semesters have graded courses.');
