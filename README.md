@@ -98,7 +98,8 @@ Your grades are saved only in the browser you use. Clearing the browser's data d
 ### Other buttons
 
 - **Sort by Date** puts the newest semester first.
-- **Unlock Drag** lets you drag courses and semesters to reorder them.
+- **Rearrange** shows up and down buttons on each semester and course, and lets you drag them (on touch screens, by the grip). A course can move into the next or previous semester. Press **Done** to finish.
+- The arrow beside a semester's name collapses it, and **Collapse all** collapses every one.
 - **Search** finds a course or semester by name.
 
 ## How the grades are worked out
@@ -139,7 +140,7 @@ If a grade sheet shows a retaken course, only the latest attempt is ticked. You 
 
 - This is a student project. It is not an official BRAC University service, and your official grade sheet is always the correct record.
 - Grade sheet import was checked against a real one-page sheet. Sheets with retakes, fails, withdrawals or several pages have only been tested with made-up examples, so check the preview carefully.
-- Dragging may not work on phones.
+- On touch screens, press **Rearrange**, then drag a semester or course by its dotted grip. This has only been tested on an emulated phone, not a real one; the up and down buttons do the same job.
 
 ## For developers
 
