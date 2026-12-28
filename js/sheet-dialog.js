@@ -61,8 +61,8 @@ export const openSheetDialog = (window, plan, onAdd) => {
             name.type = 'text';
             name.value = course.name;
             name.setAttribute('aria-label', 'Course name');
-            const credits = field('Credits', 'sheet-credits', course.credits, { type: 'number', min: '0', step: '0.5' });
-            const points = field('Grade points', 'sheet-points', course.points, { type: 'number', min: '0', max: '4', step: '0.01' });
+            const credits = field('Credits', 'sheet-credits', course.credits, { type: 'number', min: '0', step: '0.5', inputmode: 'decimal' });
+            const points = field('Grade points', 'sheet-points', course.points, { type: 'number', min: '0', max: '4', step: '0.01', inputmode: 'decimal' });
             const details = make('div', 'sheet-details');
             details.append(credits.label, points.label, make('span', 'sheet-grade', `Grade ${course.grade}`));
             row.append(tick, name, details);
