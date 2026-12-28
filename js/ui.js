@@ -23,6 +23,7 @@ import { initBoxes } from './boxes.js';
 import { initTheme, themeColor } from './theme.js';
 import { initPrint, letterFor } from './print.js';
 import { initMenus } from './menu.js';
+import { initPacking } from './pack.js';
 import { openReportDialog } from './report-dialog.js';
 
 const MAX_BEST = 10;
@@ -152,7 +153,6 @@ const courseTemplate = (id) => `
             <div id="course-menu-${id}" class="menu hidden">
                 <button type="button" class="mode-btn menu-item"></button>
                 <button type="button" class="retaken-btn menu-item">Retaken later<small>Don't count this attempt</small></button>
-                <button type="button" class="bonus-btn menu-item">Bonus marks</button>
                 <button type="button" class="copy-setup-btn menu-item">Copy setup<small>Reuse it, or share a link</small></button>
                 <button type="button" class="delete-course-btn menu-item btn-danger">Delete course</button>
             </div>
@@ -165,7 +165,7 @@ const courseTemplate = (id) => `
                 <label class="text-xs font-medium" for="credits-${id}">Credits:</label>
                 <input id="credits-${id}" type="number" min="0" step="0.5" inputmode="decimal" class="course-credits input-field w-12 text-xs rounded p-1 text-center">
             </div>
-            <div class="bonus-marks-container hidden">
+            <div class="bonus-marks-container">
                 <label class="bonus-marks-label" for="bonus-${id}">Bonus Marks:</label>
                 <input id="bonus-${id}" type="number" min="0" step="0.5" inputmode="decimal" class="bonus-marks-input input-field w-12 text-xs rounded p-1 text-center">
             </div>
@@ -184,11 +184,11 @@ const courseTemplate = (id) => `
                 <div class="component-list space-y-1.5">
                 </div>
                 <div class="add-prompt hidden">
-                    <p id="add-prompt-${id}">Choose a type and press Add.</p>
+                    <p id="add-prompt-${id}">Choose a category and press Add.</p>
                     <button type="button" class="know-grade-btn text-link">I already know my grade</button>
                 </div>
                 <div class="add-row">
-                    <select class="add-group input-field text-xs rounded p-1" aria-label="Group to add to" aria-describedby="add-prompt-${id}"></select>
+                    <select class="add-group input-field text-xs rounded p-1" aria-label="Category to add to" aria-describedby="add-prompt-${id}"></select>
                     <button type="button" class="add-component-btn btn-secondary text-xs font-medium py-1 px-3 rounded-md" aria-label="Add component">Add</button>
                 </div>
             </div>
@@ -243,7 +243,7 @@ const COMPONENT_TEMPLATE = `
     <button type="button" class="more-btn component-more-btn" data-menu aria-expanded="false">&#8943;</button>
     <p class="component-tags hidden"><span class="due-tag"></span><span class="drop-tag hidden">Not counted</span></p>
     <div class="component-more hidden" data-inline>
-        <label class="more-field">Group
+        <label class="more-field">Category
             <select class="component-group-select input-field text-xs rounded p-1"></select>
         </label>
         <label class="more-field">Due date
@@ -255,13 +255,17 @@ const COMPONENT_TEMPLATE = `
 
 const GROUP_TEMPLATE = `
     <div class="group-head">
-        <h4 class="group-title"></h4>
+        <h4 class="group-heading">
+            <span class="group-title" aria-hidden="true"></span>
+            <span class="fas fa-chevron-down" aria-hidden="true"></span>
+            <select class="group-category"></select>
+        </h4>
         <label class="group-count-label"><span class="group-count-word">Count</span>
             <select class="group-count input-field text-xs rounded p-1"></select>
         </label>
     </div>
     <div class="group-best hidden">
-        <label class="group-weight-label">Weight % for the group
+        <label class="group-weight-label">Weight % for the category
             <input type="number" inputmode="decimal" min="0" max="100" class="group-weight input-field text-xs rounded p-1 text-center">
         </label>
         <p class="group-note"></p>
@@ -310,6 +314,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
 
     const store = createStore(storage);
     initMenus(window);
+    const packing = initPacking(window);
     initBoxes({ window, storage });
     const updateInsights = initInsights({ window, storage, Chart });
     const updateProgress = initProgress({ window, storage });
@@ -345,7 +350,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         retaken: false,
         ...data,
         bestOf: { ...data.bestOf },
-        // For this visit only, never saved (nor are lastGroup and bonusShown, set later)
+        // For this visit only, never saved (nor is lastGroup, set later)
         open: false,
         id: newId('course'),
         components: data.components.map(newComponent)
@@ -406,7 +411,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         if (!result.ok) {
             if (pendingUndo) {
                 const { label, onUndo } = pendingUndo;
-                showNotification(`${label}. ${result.message}`, false, onUndo);
+                showNotification(`${label.replace(/\.$/, '')}. ${result.message}`, false, onUndo);
                 pendingUndo.label = label; // so the next failure does not repeat the reason
             } else {
                 showNotification(result.message, false);
@@ -417,7 +422,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
     // Save, then confirm an action that can be undone
     const saveAndOfferUndo = (label, onUndo) => {
         const result = persist();
-        showNotification(result.ok ? label : `${label}. ${result.message}`, result.ok, onUndo);
+        showNotification(result.ok ? label : `${label.replace(/\.$/, '')}. ${result.message}`, result.ok, onUndo);
         pendingUndo.label = label;
     };
 
@@ -474,15 +479,6 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         else toggle.removeAttribute('aria-label');
     };
 
-    // Optional fields show once they say something, or once asked for, and then stay
-    const showBonus = (course) => {
-        const bonus = toNumber(course.bonusMarks);
-        course.bonusShown ||= !Number.isNaN(bonus) && bonus !== 0;
-        const card = elements.get(course.id);
-        card.querySelector('.bonus-marks-container').classList.toggle('hidden', !course.bonusShown);
-        card.querySelector('.bonus-btn').classList.toggle('hidden', course.bonusShown || course.mode === 'quick');
-    };
-
     // The closed line
     const showSummary = (course, hinted) => {
         const card = elements.get(course.id);
@@ -527,7 +523,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             const row = elements.get(component.id);
             setName(row, '.delete-component-btn', named('Delete component', component.name));
             setName(row, '.component-more-btn', named('More for', component.name.trim() || 'component'));
-            setName(row, '.component-group-select', named('Group for', component.name.trim() || 'component'));
+            setName(row, '.component-group-select', named('Category for', component.name.trim() || 'component'));
             setName(row, '.component-due', named('Due date for', component.name.trim() || 'component'));
         });
     };
@@ -549,7 +545,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             const rows = items.length;
             let note = `Best ${count} of ${rows} ${count === 1 ? 'counts' : 'count'}`;
             if (rows < count) note = `Best ${count} count, ${rows} added so far`;
-            note += Number.isNaN(weight) ? '. Enter the weight for the group.'
+            note += Number.isNaN(weight) ? '. Enter the weight for the category.'
                 : `${rows < count ? '. ' : ', '}${short(weight / count)}% each.`;
             const element = card.querySelector(`[data-group="${key}"] .group-note`);
             if (element.textContent !== note) element.textContent = note;
@@ -606,7 +602,6 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         const card = elements.get(course.id);
         const { percent, letter, cgpa } = courseResult(course, state.scale);
         nameCourseButtons(course);
-        showBonus(course);
 
         if (course.mode === 'quick') {
             card.querySelector('.manual-cgpa-input').classList.toggle('weight-warning', cgpa === null);
@@ -649,7 +644,11 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         card.querySelector('.detailed-mode').classList.toggle('hidden', course.mode === 'quick');
         card.querySelector('.quick-add-mode').classList.toggle('hidden', course.mode !== 'quick');
         card.querySelector('.copy-setup-btn').classList.toggle('hidden', course.mode === 'quick');
-        card.querySelector('.mode-btn').textContent = course.mode === 'quick' ? 'Enter marks instead' : 'Enter grade points instead';
+        // Bonus marks have no effect on typed-in grade points
+        card.querySelector('.bonus-marks-container').classList.toggle('hidden', course.mode === 'quick');
+        // Fixed text of our own, so HTML is safe here
+        card.querySelector('.mode-btn').innerHTML = course.mode === 'quick'
+            ? 'Marks view<small>Type your marks</small>' : 'Grade view<small>Type your grade points</small>';
     };
 
     // What on a card depends on the scale's letters and maximum
@@ -734,6 +733,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
 
         byId('list-tools').classList.toggle('hidden', state.semesters.length === 0);
         showSearchBox();
+        packing.packAll(); // a move changes places without changing any card's size
         collapseAllBtn.textContent = state.semesters.every(semester => semester.collapsed) ? 'Expand all' : 'Collapse all';
         saveCollapsed();
     };
@@ -771,6 +771,10 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             ...Array.from({ length: MAX_BEST }, (_, index) => new window.Option(`Best ${index + 1}`, String(index + 1)))
         );
         setName(element, '.group-count', `Count for ${heading}`);
+        const category = element.querySelector('.group-category');
+        category.replaceChildren(...groupOptions());
+        category.value = key;
+        setName(element, '.group-category', `Category of these items, ${heading}`);
         return element;
     };
 
@@ -880,14 +884,14 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         card.querySelector('.add-group').replaceChildren(...groupOptions());
         course.components.forEach(renderComponent);
         layoutComponents(course);
-        // The add control starts on the group last used, or else that of the last row
-        const lastGroup = course.lastGroup ?? course.components.at(-1)?.group;
-        if (lastGroup) card.querySelector('.add-group').value = lastGroup;
+        // The add control starts on the category last used, or else that of the last row
+        card.querySelector('.add-group').value = course.lastGroup ?? course.components.at(-1)?.group ?? 'quiz';
 
         showMode(course);
         card.chart = createChart(card);
         refreshCourse(course);
         setOpen(course, course.open);
+        packing.watch(card);
     };
 
     const renderSemester = (semester) => {
@@ -1022,6 +1026,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         semester.collapsed = false;
         updateDragState();
         setOpen(course, true);
+        packing.packAll();
         const row = elements.get(id);
         row.scrollIntoView?.({ block: 'center' });
         row.querySelector('.component-score').focus({ preventScroll: true });
@@ -1206,6 +1211,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
     // The card to insert before, in reading order; undefined means at the end. Where cards
     // sit side by side, the left or right half of a card decides; in one column, top or bottom.
     const getDragAfterElement = (container, x, y) => {
+        if (container.classList.contains('packed')) return packedDragTarget(container, x, y);
         const { width } = container.getBoundingClientRect();
         return [...container.querySelectorAll('.course-card')].find(card => {
             const box = card.getBoundingClientRect();
@@ -1213,6 +1219,47 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             if (y > box.bottom) return false;
             return box.width < width / 1.5 ? x < box.left + box.width / 2 : y < box.top + box.height / 2;
         });
+    };
+
+    // Packed columns have no rows: the nearest card in the column under the pointer decides,
+    // by its top or bottom half. Below a column's last card is the end of the list.
+    const packedDragTarget = (container, x, y) => {
+        const bounds = container.getBoundingClientRect();
+        const right = x > bounds.left + bounds.width / 2;
+        const cards = [...container.querySelectorAll('.course-card')];
+        const column = cards.map(card => ({ card, box: card.getBoundingClientRect() }))
+            .filter(({ box }) => box.height > 0 && (box.left + box.width / 2 > bounds.left + bounds.width / 2) === right);
+        if (!column.length) return undefined;
+        const distance = ({ box }) => Math.max(box.top - y, y - box.bottom, 0);
+        const nearest = column.reduce((a, b) => distance(b) < distance(a) ? b : a);
+        if (nearest === column.at(-1) && y > nearest.box.bottom) return undefined;
+        if (y < nearest.box.top + nearest.box.height / 2) return nearest.card;
+        return cards[cards.indexOf(nearest.card) + 1];
+    };
+
+    const clearCourseDrop = () => {
+        semestersContainer.querySelectorAll('.course-drag-over').forEach(element => element.classList.remove('course-drag-over'));
+        semestersContainer.querySelectorAll('.drop-slot').forEach(element => element.remove());
+    };
+
+    // Shows where the card will go. In packed columns that need not be where "before" is now,
+    // so an outline is drawn at the place itself.
+    const markCourseDrop = (container, before, dragged) => {
+        if (!container.classList.contains('packed')) {
+            clearCourseDrop();
+            (before ?? container).classList.add('course-drag-over');
+            return;
+        }
+        let slot = semestersContainer.querySelector('.drop-slot');
+        if (slot?.parentNode !== container) {
+            clearCourseDrop();
+            slot = document.createElement('div');
+            slot.className = 'drop-slot course-drag-over';
+            slot.setAttribute('aria-hidden', 'true');
+            container.appendChild(slot);
+        }
+        const { left, top, width, height } = packing.landing(container, dragged, before);
+        Object.assign(slot.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
     };
 
     const moveCourse = (card, container, beforeCard) => {
@@ -1299,10 +1346,6 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
 
     // Course drag and drop within and between semesters
     const initCourseDragAndDrop = (container) => {
-        const clearMarks = () => {
-            container.querySelectorAll('.course-card').forEach(card => card.classList.remove('course-drag-over'));
-        };
-
         container.addEventListener('dragstart', (e) => {
             if (isLocked) {
                 e.preventDefault();
@@ -1323,19 +1366,20 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             e.preventDefault();
             if (isLocked || !draggedCourse) return;
             const afterElement = getDragAfterElement(container, e.clientX, e.clientY);
-            container.querySelector('.course-drag-over')?.classList.remove('course-drag-over');
-            afterElement?.classList.add('course-drag-over');
+            if (afterElement || container.classList.contains('packed')) markCourseDrop(container, afterElement, draggedCourse);
+            else clearCourseDrop();
         });
 
-        container.addEventListener('dragleave', () => {
-            if (draggedCourse) clearMarks();
+        // Not on the way from one card to the next, which would make the mark flicker
+        container.addEventListener('dragleave', (e) => {
+            if (draggedCourse && !container.contains(e.relatedTarget)) clearCourseDrop();
         });
 
         container.addEventListener('drop', (e) => {
             e.preventDefault();
             if (isLocked || !draggedCourse) return;
             const afterElement = getDragAfterElement(container, e.clientX, e.clientY);
-            clearMarks();
+            clearCourseDrop();
             const card = draggedCourse;
             card.style.opacity = '';
             draggedCourse = null;
@@ -1347,7 +1391,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
                 draggedCourse.style.opacity = '';
                 draggedCourse = null;
             }
-            clearMarks();
+            clearCourseDrop();
         });
     };
 
@@ -1418,8 +1462,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
 
     const clearTouchMarks = () => {
         clearDropMarks();
-        semestersContainer.querySelectorAll('.course-drag-over')
-            .forEach(element => element.classList.remove('course-drag-over'));
+        clearCourseDrop();
     };
 
     // Mark what is under the finger and remember what letting go there would do
@@ -1447,7 +1490,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         const container = over.closest('.courses-container');
         if (!container) return;
         const before = getDragAfterElement(container, x, y) ?? null;
-        (before ?? container).classList.add('course-drag-over');
+        markCourseDrop(container, before, item);
         touchDrag.drop = { element, before };
     };
 
@@ -1572,7 +1615,24 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         if (touchDrag) e.preventDefault();
     });
 
-    // ---- Groups ----
+    // ---- Categories ----
+
+    // A best-of that goes away must not take its weight with it. If a row has none of its
+    // own, the category's weight is shared equally, the last row taking the remainder.
+    // Returns whether it did.
+    const shareWeight = (rows, { weight }) => {
+        const total = toNumber(weight);
+        if (Number.isNaN(total) || !rows.length || rows.every(row => !Number.isNaN(toNumber(row.weight)))) return false;
+        const share = Math.floor((total / rows.length) * 100 + 1e-7) / 100;
+        rows.forEach(row => { row.weight = String(share); });
+        rows.at(-1).weight = String(Number((total - share * (rows.length - 1)).toFixed(10)));
+        return true;
+    };
+
+    // New weights in the boxes on screen
+    const showWeights = (rows) => rows.forEach(row => {
+        elements.get(row.id).querySelector('.component-weight').value = row.weight;
+    });
 
     const afterGroupChange = (course) => {
         layoutComponents(course);
@@ -1581,18 +1641,36 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         save();
     };
 
+    const removeBestOf = (course, key) => {
+        const best = course.bestOf[key];
+        if (!best) return;
+        const rows = course.components.filter(component => component.group === key);
+        const own = rows.map(row => row.weight);
+        delete course.bestOf[key];
+        const shared = shareWeight(rows, best);
+        showWeights(rows);
+        afterGroupChange(course);
+        if (!shared) return;
+        saveAndOfferUndo(`Best ${best.count} no longer applies, so its ${short(toNumber(best.weight))}% is now shared between the ${headingOf(key)}`, () => {
+            rows.forEach((row, index) => { row.weight = own[index]; });
+            course.bestOf[key] = best;
+            showWeights(rows.filter(row => course.components.includes(row)));
+            afterGroupChange(course);
+        });
+    };
+
     // value is the "Count" choice: 'all' or a number of marks
     const setBestOf = (course, key, value) => {
         if (value === 'all') {
-            delete course.bestOf[key];
-        } else {
-            // Starts as the rows' weights added up, so that Total Weight does not jump
-            const weights = course.components.filter(component => component.group === key)
-                .map(component => toNumber(component.weight)).filter(weight => !Number.isNaN(weight));
-            const sum = weights.reduce((total, weight) => total + weight, 0);
-            const kept = course.bestOf[key]?.weight ?? (weights.length ? String(Number(sum.toFixed(10))) : '');
-            course.bestOf[key] = { count: Number(value), weight: kept };
+            removeBestOf(course, key);
+            return;
         }
+        // Starts as the rows' weights added up, so that Total Weight does not jump
+        const weights = course.components.filter(component => component.group === key)
+            .map(component => toNumber(component.weight)).filter(weight => !Number.isNaN(weight));
+        const sum = weights.reduce((total, weight) => total + weight, 0);
+        const kept = course.bestOf[key]?.weight ?? (weights.length ? String(Number(sum.toFixed(10))) : '');
+        course.bestOf[key] = { count: Number(value), weight: kept };
         afterGroupChange(course);
     };
 
@@ -1602,9 +1680,80 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         component.group = select.value;
         afterGroupChange(course);
         select.focus();
-        const heading = GROUPS.find(group => group[0] === component.group)[1];
-        byId('announcer').textContent = `Moved ${component.name.trim() || 'component'} to ${heading}`;
+        byId('announcer').textContent = `Moved ${component.name.trim() || 'component'} to ${headingOf(component.group)}`;
     };
+
+    const headingOf = (key) => GROUPS.find(group => group[0] === key)[1];
+
+    // From a category's heading: all of it moves, merging with what is there
+    const changeCategory = (course, from, to) => {
+        const list = course.components;
+        const order = list.slice();
+        const bestOf = { ...course.bestOf };
+        const moved = list.filter(component => component.group === from);
+        const there = list.filter(component => component.group === to);
+        // The destination's best-of wins. An empty destination takes the source's along.
+        const dropped = course.bestOf[from] && (there.length || course.bestOf[to]) ? course.bestOf[from] : null;
+        if (course.bestOf[from] && !dropped) course.bestOf[to] = course.bestOf[from];
+        delete course.bestOf[from];
+        const own = moved.map(component => component.weight);
+        const shared = dropped ? shareWeight(moved, dropped) : false;
+        showWeights(moved);
+        moved.forEach(component => { component.group = to; });
+        // After the rows already there, not mixed in among them
+        if (there.length) {
+            const rest = list.filter(component => !moved.includes(component));
+            rest.splice(rest.indexOf(there.at(-1)) + 1, 0, ...moved);
+            list.splice(0, list.length, ...rest);
+        }
+
+        const show = (key) => {
+            afterGroupChange(course);
+            const card = elements.get(course.id);
+            card.querySelector(`[data-group="${key}"] .group-category`)?.focus({ preventScroll: true });
+        };
+        show(to);
+        let note = '';
+        if (dropped) {
+            const into = course.bestOf[to];
+            note = `. Best ${dropped.count} no longer applies`;
+            if (into) note += `: they now count under the Best ${into.count} of ${headingOf(to)}`;
+            else if (shared) note += `, so its ${short(toNumber(dropped.weight))}% is now shared between them`;
+            else if (moved.length) note += ', so their own weights count again';
+            note += '.';
+        }
+        saveAndOfferUndo(`Moved ${headingOf(from)} to ${headingOf(to)}${note}`, () => {
+            moved.forEach((component, index) => {
+                component.group = from;
+                component.weight = own[index];
+            });
+            showWeights(moved.filter(component => list.includes(component)));
+            // Rows added or deleted since then stay as they are
+            const kept = order.filter(component => list.includes(component));
+            list.splice(0, list.length, ...kept, ...list.filter(component => !order.includes(component)));
+            const restored = Object.keys({ ...bestOf, ...course.bestOf })
+                .map(key => [key, (key === from || key === to ? bestOf : course.bestOf)[key]]);
+            course.bestOf = Object.fromEntries(restored.filter(([, entry]) => entry));
+            setOpen(course, true);
+            semesterOf(course).collapsed = false;
+            updateDragState();
+            show(from);
+        });
+    };
+
+    // Arrow and letter keys would change a closed list at once, moving the items on every
+    // press, so they open the list instead
+    semestersContainer.addEventListener('keydown', (e) => {
+        const select = e.target;
+        if (!select.classList.contains('group-category') || !select.showPicker || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key.length > 1 && !/^(Arrow|Home|End|Page)/.test(e.key)) return;
+        e.preventDefault();
+        try {
+            select.showPicker();
+        } catch {
+            // Already open, or not allowed: the key simply does nothing
+        }
+    });
 
     // ---- Editing ----
 
@@ -1652,6 +1801,11 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             setBestOf(course, e.target.closest('.component-group').dataset.group, e.target.value);
             return;
         }
+        if (e.target.classList.contains('group-category')) {
+            const course = findCourse(e.target.closest('.course-card').dataset.courseId);
+            changeCategory(course, e.target.closest('.component-group').dataset.group, e.target.value);
+            return;
+        }
         if (e.target.classList.contains('component-group-select')) {
             moveToGroup(findCourse(e.target.closest('.course-card').dataset.courseId), e.target);
             return;
@@ -1678,7 +1832,12 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         if (button.classList.contains('move-btn')) {
             moveByButton(button);
         } else if (button.classList.contains('course-toggle')) {
+            const { top } = card.getBoundingClientRect();
             setOpen(course, !course.open);
+            packing.packAll();
+            // Opening must not take the card from under the pointer
+            const moved = card.getBoundingClientRect().top - top;
+            if (course.open && moved) window.scrollBy(0, moved);
         } else if (button.classList.contains('mode-btn') || button.classList.contains('know-grade-btn')) {
             course.mode = course.mode === 'quick' ? 'detailed' : 'quick';
             showMode(course);
@@ -1691,11 +1850,6 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             card.querySelector('.retaken-input').checked = true;
             refreshTotals();
             save();
-        } else if (button.classList.contains('bonus-btn')) {
-            course.bonusShown = true;
-            showBonus(course);
-            card.querySelector('.bonus-marks-input').select();
-            card.querySelector('.bonus-marks-input').focus();
         } else if (button.classList.contains('collapse-btn')) {
             setCollapsed(semester, !semester.collapsed);
             updateDragState();

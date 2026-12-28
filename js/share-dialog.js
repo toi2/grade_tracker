@@ -51,7 +51,7 @@ const builder = (document) => {
 export const openCopyDialog = (window, { course, semesters, semesterId, onAdd }) => {
     const { make, button, dialog, field, semesterSelect } = builder(window.document);
     const { element, header, body, footer } = dialog('Copy setup', 'copy-title');
-    header.appendChild(make('p', 'sheet-note', 'Copies the course name, credits, components (name, group, out of, '
+    header.appendChild(make('p', 'sheet-note', 'Copies the course name, credits, components (name, category, out of, '
         + 'weight) and best-of. Never your scores, bonus marks, grade, target or anything else.'));
 
     const name = make('input', 'share-name input-field');
