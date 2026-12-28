@@ -511,6 +511,78 @@ input:checked + .slider:before {
     opacity: 0.5;
     cursor: not-allowed;
 }
+/* Grading scale editor, also on the preview's dialog styles */
+.scale-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 6px 10px;
+    background-color: #141414;
+    border-radius: 6px;
+    padding: 8px;
+    margin-top: 6px;
+}
+.scale-row .sheet-field {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+.scale-row .sheet-field input {
+    width: 72px;
+}
+.scale-round {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: #a1a1aa;
+}
+.scale-delete, .scale-actions button {
+    font-size: 13px;
+    border-radius: 6px;
+    padding: 4px 10px;
+}
+.scale-delete {
+    margin-left: auto;
+}
+.scale-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+/* A long list of problems must not push the buttons off a small screen */
+.scale-dialog .sheet-check {
+    max-height: 25vh;
+    overflow-y: auto;
+}
+.quick-max {
+    white-space: nowrap;
+}
+/* Squeezed by a long title, the text would sit off-centre */
+.delete-course-btn {
+    flex-shrink: 0;
+}
+/* Retaken courses */
+.retake-row {
+    margin-top: 6px;
+}
+.retake-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #a1a1aa;
+}
+.retake-note {
+    font-size: 12px;
+    color: #fbbf24;
+    overflow-wrap: anywhere;
+}
+.course-card.not-counted {
+    border-style: dashed;
+    border-color: #fbbf24;
+}
 /* Sync from Connect help, on top of the preview's dialog styles */
 .help-dialog {
     width: min(440px, calc(100vw - 16px));
@@ -788,6 +860,16 @@ select:focus-visible, select.input-field:focus-visible,
         width: 40px;
         height: 40px;
     }
+    /* A small box in a label that is the whole target. The class outranks the rule above */
+    .retake-label input.retaken-input, .scale-row .scale-round input {
+        width: 22px;
+        height: 22px;
+        min-width: 0;
+        min-height: 0;
+    }
+    .retake-label, .scale-round {
+        min-height: 40px;
+    }
     /* The switch keeps its look inside a taller target */
     .switch {
         height: 40px;
@@ -813,6 +895,44 @@ select:focus-visible, select.input-field:focus-visible,
     .component-row.grid {
         grid-template-columns: repeat(11, minmax(0, 1fr)) auto;
     }
+}
+/* "A new version is ready": along the bottom, away from the message at the top */
+.update-bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 900;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    margin-inline: auto;
+    padding: 10px 14px;
+    background-color: #1a1a1a;
+    border: 1px solid #4f46e5;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    font-size: 14px;
+}
+.update-actions {
+    display: flex;
+    gap: 8px;
+}
+.update-bar:empty {
+    display: none;
+}
+.update-bar button {
+    font-weight: 500;
+    border-radius: 6px;
+    padding: 5px 12px;
+}
+/* So that the bar never hides the end of the page */
+body:has(.update-bar:not(:empty)) {
+    padding-bottom: 7rem;
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

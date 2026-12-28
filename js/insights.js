@@ -1,7 +1,7 @@
 // The CGPA planner and the CGPA trend, shown above the semesters. It only reads the tracker's
 // semesters. Text the user typed is only ever put in with textContent or as a chart label.
 
-import { cgpaTotals, formatCGPA, semesterSortValue, toNumber } from './grades.js';
+import { cgpaTotals, formatCGPA, formatPoints, GRADE_SCALE, maxPoints, semesterSortValue, toNumber } from './grades.js';
 import { planNeed, trendPoints } from './planner.js';
 
 // The planner's two boxes are kept apart from the grades, which this file never writes
@@ -15,7 +15,7 @@ const SERIES = [
 const TEXT = '#a1a1aa';
 const GRID = '#2d2d2d';
 
-const validGoal = (text) => toNumber(text) >= 0 && toNumber(text) <= 4;
+const validGoal = (text, scale) => toNumber(text) >= 0 && toNumber(text) <= maxPoints(scale);
 const validFurther = (text) => toNumber(text) > 0 && Number.isFinite(toNumber(text));
 
 const amount = (number) => String(Number(number.toFixed(2)));
@@ -23,22 +23,23 @@ const creditsText = (number) => `${amount(number)} ${amount(number) === '1' ? 'c
 // The goal as typed, but always with at least 2 decimals
 const goalText = (goal) => Math.abs(goal * 100 - Math.round(goal * 100)) < 1e-7 ? goal.toFixed(2) : String(goal);
 
-const plannerSentence = (totals, goalInput, furtherInput) => {
-    const goalOk = validGoal(goalInput);
+const plannerSentence = (totals, goalInput, furtherInput, scale) => {
+    const goalOk = validGoal(goalInput, scale);
+    const range = `from 0 to ${amount(maxPoints(scale))}`;
     const furtherOk = validFurther(furtherInput);
-    if (!goalOk && !furtherOk) return 'Enter a goal CGPA from 0 to 4 and the credits you still have to take.';
-    if (!goalOk) return 'Enter a goal CGPA from 0 to 4.';
+    if (!goalOk && !furtherOk) return `Enter a goal CGPA ${range} and the credits you still have to take.`;
+    if (!goalOk) return `Enter a goal CGPA ${range}.`;
     if (!furtherOk) return 'Enter the credits you still have to take (more than 0).';
 
     const goal = toNumber(goalInput);
     const further = toNumber(furtherInput);
     const next = `your next ${creditsText(further)}`;
-    const answer = planNeed(totals, goal, further);
+    const answer = planNeed(totals, goal, further, scale);
     if (answer.status === 'safe') {
         return `You are already safe: even 0.00 over ${next} keeps you at ${goalText(goal)} or higher.`;
     }
     if (answer.status === 'impossible') {
-        return `${goalText(goal)} is not possible over ${next}: even 4.00 on all of them `
+        return `${goalText(goal)} is not possible over ${next}: even ${maxPoints(scale).toFixed(2)} on all of them `
             + `would only take you to ${answer.max.toFixed(2)}.`;
     }
     return `You need an average of ${answer.need.toFixed(2)} over ${next} to reach ${goalText(goal)}.`;
@@ -74,7 +75,13 @@ const crosshair = {
     }
 };
 
-// Returns update(semesters), to be called after every change
+// The y axis ticks: a round step giving about 8 to 10 of them (0.5 for a maximum of 4 or 5)
+const tickStep = (top) => {
+    const unit = 10 ** Math.floor(Math.log10(top / 10));
+    return unit * [1, 2, 5, 10].find(size => size * unit >= top / 10 - 1e-9);
+};
+
+// Returns update(semesters, scale), to be called after every change
 export const initInsights = ({ window, storage, Chart }) => {
     const { document } = window;
     const byId = (id) => document.getElementById(id);
@@ -83,6 +90,8 @@ export const initInsights = ({ window, storage, Chart }) => {
     const furtherInput = byId('planner-credits');
 
     let totals = { credits: 0, points: 0 };
+    let scale = GRADE_SCALE;
+    let restored = false;
     let points = [];
     let chart = null;
     let drawn = null; // what the table and chart currently show
@@ -94,17 +103,21 @@ export const initInsights = ({ window, storage, Chart }) => {
     };
 
     const showPlan = () => {
-        setText('planner-result', plannerSentence(totals, goalInput.value, furtherInput.value));
+        setText('planner-result', plannerSentence(totals, goalInput.value, furtherInput.value, scale));
         setText('planner-basis', basisSentence(totals));
     };
 
-    try {
-        const saved = JSON.parse(storage.getItem(PLANNER_KEY));
-        if (typeof saved?.goal === 'string' && validGoal(saved.goal)) goalInput.value = saved.goal;
-        if (typeof saved?.credits === 'string' && validFurther(saved.credits)) furtherInput.value = saved.credits;
-    } catch {
-        // Nothing usable saved, or storage is blocked
-    }
+    // On the first update, when the scale that limits the goal is known
+    const restore = () => {
+        restored = true;
+        try {
+            const saved = JSON.parse(storage.getItem(PLANNER_KEY));
+            if (typeof saved?.goal === 'string' && validGoal(saved.goal, scale)) goalInput.value = saved.goal;
+            if (typeof saved?.credits === 'string' && validFurther(saved.credits)) furtherInput.value = saved.credits;
+        } catch {
+            // Nothing usable saved, or storage is blocked
+        }
+    };
 
     [goalInput, furtherInput].forEach(input => input.addEventListener('input', () => {
         try {
@@ -165,15 +178,17 @@ export const initInsights = ({ window, storage, Chart }) => {
             datasets[index].data = points.map(point => point[series.key]);
         });
         const lowest = Math.min(...points.flatMap(point => [point.gpa, point.overall]));
-        const min = Math.max(0, Math.min(3.5, Math.floor((lowest - 0.2) * 2) / 2));
+        const max = maxPoints(scale);
+        const stepSize = tickStep(max);
+        const min = Math.max(0, Math.min(max - stepSize, Math.floor((lowest - stepSize * 0.4) / stepSize) * stepSize));
         const scales = {
             x: { offset: true, grid: { display: false }, ticks: { color: TEXT, font: { size: 11 } } },
             y: {
                 min,
-                max: 4,
+                max,
                 grid: { color: GRID },
                 border: { display: false },
-                ticks: { color: TEXT, font: { size: 11 }, stepSize: 0.5, callback: (value) => value.toFixed(1) }
+                ticks: { color: TEXT, font: { size: 11 }, stepSize, callback: (value) => formatPoints(Number(value.toFixed(6))) }
             }
         };
         if (!chart) {
@@ -181,7 +196,11 @@ export const initInsights = ({ window, storage, Chart }) => {
             return;
         }
         chart.data.labels = labels;
-        if (chart.options) chart.options.scales.y.min = min;
+        if (chart.options) {
+            const { y } = chart.options.scales;
+            Object.assign(y, { min, max });
+            y.ticks.stepSize = stepSize;
+        }
         chart.update();
     };
 
@@ -205,7 +224,7 @@ export const initInsights = ({ window, storage, Chart }) => {
 
     const showTrend = () => {
         setText('trend-counted', `Credits counted: ${amount(totals.credits)}`);
-        const next = JSON.stringify(points);
+        const next = JSON.stringify([points, maxPoints(scale)]);
         if (next === drawn) return;
         drawn = next;
 
@@ -224,10 +243,13 @@ export const initInsights = ({ window, storage, Chart }) => {
         if (charted) drawChart();
     };
 
-    return (semesters) => {
+    return (semesters, newScale) => {
+        scale = newScale;
+        goalInput.max = String(maxPoints(scale));
+        if (!restored) restore();
         section.classList.toggle('hidden', semesters.length === 0);
-        totals = cgpaTotals(semesters.flatMap(semester => semester.courses));
-        points = trendPoints(semesters);
+        totals = cgpaTotals(semesters.flatMap(semester => semester.courses), scale);
+        points = trendPoints(semesters, scale);
         showPlan();
         showTrend();
     };
