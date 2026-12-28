@@ -289,12 +289,12 @@ test('dialog: saving recalculates, saves and can be undone; unchanged Save does 
     assert.equal(a.qa('.grade-display-letter')[1].textContent, 'A');
     assert.equal(a.qa('.grade-display-cgpa')[1].textContent, '5.0');
     assert.deepEqual([...target().options].map(o => o.textContent), ['A', 'B', 'C']);
-    assert.equal(target().value, 'C', 'B+ and A- are gone: the third row');
+    assert.equal(target().value, 'A', 'B+ is gone: the default');
     assert.equal(a.qa('.manual-cgpa-input')[0].max, '5');
     assert.equal(a.qa('.quick-max')[0].textContent, '/ 5.0');
     assert.equal(a.q('#planner-goal').max, '5');
     a.q('.add-course-btn').click();
-    assert.equal(a.qa('.target-grade')[2].value, 'C');
+    assert.equal(a.qa('.target-grade')[2].value, 'A');
 
     a.q('.delete-course-btn').click(); // replaces the message, so save again to get Undo
     a.q('.notification-undo').click();
@@ -316,7 +316,7 @@ test('dialog: saving recalculates, saves and can be undone; unchanged Save does 
     assert.deepEqual(a.errs, []);
 });
 
-test('dialog: undo brings back the chosen targets; A- is preferred as a fallback', () => {
+test('dialog: undo brings back the chosen targets; A is preferred as a fallback', () => {
     const a = boot({ semesters: TRACKER() });
     const target = () => a.qa('.target-grade')[1];
     target().value = 'B+';
@@ -324,9 +324,13 @@ test('dialog: undo brings back the chosen targets; A- is preferred as a fallback
     a.open();
     a.rows()[3].querySelector('.scale-delete').click(); // B+
     a.save();
-    assert.equal(target().value, 'A-');
+    assert.equal(target().value, 'A');
     a.q('.notification-undo').click();
     assert.equal(target().value, 'B+');
+    a.open();
+    a.type([[90, 'P', 4, false], [70, 'Q', 3, false], [50, 'R', 2, false]]);
+    a.save();
+    assert.equal(target().value, 'Q', 'no A: the second row');
     a.open();
     a.type([[50, 'S', 1, false]]);
     a.save();
