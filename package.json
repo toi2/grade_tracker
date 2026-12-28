@@ -6,6 +6,8 @@
     "test": "node --test",
     "build:css": "tailwindcss -i css/tailwind.input.css -o css/tailwind.min.css --minify",
     "build:extension": "node scripts/build-extension.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
+    "build:sw": "node scripts/build-sw.mjs",
     "start": "python3 -m http.server 8000 --bind 127.0.0.1"
   },
   "devDependencies": {

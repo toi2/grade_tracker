@@ -1,10 +1,13 @@
 // Saved data: validation, migration, loading and saving. No DOM access;
 // the storage object (localStorage in the browser) is passed in.
 
+import { GRADE_SCALE, isDefaultScale, validateScale } from './grades.js';
+
 export const STORAGE_KEY = 'gradeTrackerState';
 export const BACKUP_KEY = 'gradeTrackerState_backup_v1';
 export const UNREADABLE_KEY = 'gradeTrackerState_unreadable';
-export const VERSION = 2;
+// The newest version this page reads. Version 3 adds a custom grading scale and retaken courses.
+export const VERSION = 3;
 
 export class NewerVersionError extends Error {}
 
@@ -24,6 +27,20 @@ const text = (value, fallback) => {
     if (value === undefined || value === null) return fallback;
     if (typeof value !== 'string' && typeof value !== 'number') throw invalid();
     return String(value);
+};
+
+const flag = (value) => {
+    if (value === undefined || value === null) return false;
+    if (typeof value !== 'boolean') throw invalid();
+    return value;
+};
+
+// No scale means the default one
+const cleanScale = (value) => {
+    if (value === undefined || value === null) return GRADE_SCALE;
+    const { scale } = validateScale(value);
+    if (!scale) throw invalid();
+    return scale;
 };
 
 const each = (value, convert) => {
@@ -57,38 +74,50 @@ const cleanSemesters = (semesters, fromVersion1) => each(semesters, semester => 
             // Data saved by older versions has no mode; a manual CGPA meant Quick Add
             mode: course.mode === 'quick' || course.mode === 'detailed'
                 ? course.mode
-                : (manualCGPA ? 'quick' : 'detailed')
+                : (manualCGPA ? 'quick' : 'detailed'),
+            ...(flag(course.retaken) && { retaken: true })
         };
     })
 }));
 
-// Check saved or imported text (version 1 or 2) and return a clean copy of its semesters.
-// Throws if anything is malformed, so callers can validate before touching current data.
+// Check saved or imported text (version 1, 2 or 3) and return a clean copy as
+// { semesters, scale }. Throws if anything is malformed, so callers can validate before
+// touching current data. This app never writes a scale or "retaken" into version 2, but a
+// hand-edited file may have them: they are checked and honoured rather than dropped, and the
+// next save writes version 3.
 export const parseData = (json) => {
     const data = JSON.parse(json);
-    if (Array.isArray(data)) return cleanSemesters(data, true);
+    if (Array.isArray(data)) return { semesters: cleanSemesters(data, true), scale: GRADE_SCALE };
     if (isNewer(data)) throw new NewerVersionError('Data is from a newer version');
-    if (!isObject(data) || data.version !== VERSION) throw invalid();
-    return cleanSemesters(data.semesters, false);
+    if (!isObject(data) || (data.version !== 2 && data.version !== VERSION)) throw invalid();
+    return { semesters: cleanSemesters(data.semesters, false), scale: cleanScale(data.scale) };
 };
 
 // The stored and exported shape. Only known fields are written, so in-memory ids are dropped.
-const toDocument = (semesters) => ({
-    version: VERSION,
-    semesters: semesters.map(semester => ({
-        name: semester.name,
-        courses: semester.courses.map(course => ({
-            name: course.name,
-            credits: course.credits,
-            components: course.components.map(({ name, score, outOf, weight }) => ({ name, score, outOf, weight })),
-            manualCGPA: course.manualCGPA,
-            bonusMarks: course.bonusMarks,
-            mode: course.mode
+// Version 3 is written only when something needs it: an older page still open then refuses to
+// overwrite what it would silently strip, and everyone else's data stays readable by it.
+const toDocument = (semesters, scale) => {
+    const custom = !isDefaultScale(scale);
+    const retakes = semesters.some(semester => semester.courses.some(course => course.retaken));
+    return {
+        version: custom || retakes ? 3 : 2,
+        ...(custom && { scale }),
+        semesters: semesters.map(semester => ({
+            name: semester.name,
+            courses: semester.courses.map(course => ({
+                name: course.name,
+                credits: course.credits,
+                components: course.components.map(({ name, score, outOf, weight }) => ({ name, score, outOf, weight })),
+                manualCGPA: course.manualCGPA,
+                bonusMarks: course.bonusMarks,
+                mode: course.mode,
+                ...(course.retaken && { retaken: true })
+            }))
         }))
-    }))
-});
+    };
+};
 
-export const exportText = (semesters) => JSON.stringify(toDocument(semesters), null, 2);
+export const exportText = (semesters, scale = GRADE_SCALE) => JSON.stringify(toDocument(semesters, scale), null, 2);
 
 const tryParse = (json) => {
     try {
@@ -102,23 +131,25 @@ export const createStore = (storage) => {
     // Set when saving would destroy data that could not be read
     let lockMessage = null;
 
-    // Returns { semesters, error } where error is a message for the user or null
+    const nothing = (error) => ({ semesters: [], scale: GRADE_SCALE, error });
+
+    // Returns { semesters, scale, error } where error is a message for the user or null
     const load = () => {
         let saved;
         try {
             saved = storage.getItem(STORAGE_KEY);
         } catch {
             lockMessage = MESSAGES.blocked;
-            return { semesters: [], error: lockMessage };
+            return nothing(lockMessage);
         }
-        if (!saved) return { semesters: [], error: null };
+        if (!saved) return nothing(null);
 
         try {
-            return { semesters: parseData(saved), error: null };
+            return { ...parseData(saved), error: null };
         } catch (error) {
             if (error instanceof NewerVersionError) {
                 lockMessage = MESSAGES.newer;
-                return { semesters: [], error: lockMessage };
+                return nothing(lockMessage);
             }
             console.error('Load error:', error);
             // Keep a copy, because the next edit will save over it
@@ -126,14 +157,14 @@ export const createStore = (storage) => {
                 storage.setItem(UNREADABLE_KEY, saved);
             } catch {
                 lockMessage = MESSAGES.unreadableNotCopied;
-                return { semesters: [], error: lockMessage };
+                return nothing(lockMessage);
             }
-            return { semesters: [], error: MESSAGES.unreadable };
+            return nothing(MESSAGES.unreadable);
         }
     };
 
     // Returns { ok, message }
-    const save = (semesters) => {
+    const save = (semesters, scale = GRADE_SCALE) => {
         if (lockMessage) return { ok: false, message: lockMessage };
         try {
             const current = storage.getItem(STORAGE_KEY);
@@ -144,7 +175,7 @@ export const createStore = (storage) => {
             if (Array.isArray(data) && data.length > 0 && storage.getItem(BACKUP_KEY) === null) {
                 storage.setItem(BACKUP_KEY, current);
             }
-            storage.setItem(STORAGE_KEY, JSON.stringify(toDocument(semesters)));
+            storage.setItem(STORAGE_KEY, JSON.stringify(toDocument(semesters, scale)));
             return { ok: true, message: null };
         } catch (error) {
             console.error('Save error:', error);
