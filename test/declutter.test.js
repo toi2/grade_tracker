@@ -181,26 +181,23 @@ test('bonus marks: beside Credits in Marks view, not in Grade view or the menu',
     assert.ok(!shown('XYZ103'));
 });
 
-test('retaken: in the menu until ticked or hinted, and unticking keeps the focus', () => {
+test('count switch: on every open card, in both views, with the hint until it is off', () => {
     const a = boot([S('Fall 2031', course('XYZ101')), S('Spring 2031', course('XYZ101'), course('XYZ102'))]);
     const [newer, older, other] = a.qa('.course-card');
-    const box = card => !card.querySelector('.retake-row').classList.contains('hidden');
-    const item = card => !card.querySelector('.retaken-btn').classList.contains('hidden');
-    assert.deepEqual([newer, older, other].map(box), [false, true, false]);
-    assert.deepEqual([newer, older, other].map(item), [true, false, true]);
+    assert.deepEqual([newer, older, other].map(card => card.querySelector('.count-input').checked), [true, true, true]);
+    assert.deepEqual([newer, older, other].map(card => Boolean(card.querySelector('.retake-note').textContent)), [false, true, false]);
     assert.equal(older.querySelector('.sum-tags').textContent, 'Retaken?');
 
     other.querySelector('.course-toggle').click();
-    other.querySelector('.retaken-btn').click();
-    assert.equal(other.querySelector('.retaken-input').checked, true);
-    assert.deepEqual([box(other), item(other)], [true, false]);
+    const toggle = other.querySelector('.count-input');
+    assert.ok(a.shown(toggle) && toggle.closest('.course-meta'));
+    toggle.click();
     assert.equal(other.querySelector('.sum-tags').textContent, 'Not counted');
     assert.equal(JSON.parse(a.raw()).semesters[1].courses[1].retaken, true);
-    const tick = other.querySelector('.retaken-input');
-    tick.focus();
-    tick.click();
-    assert.equal(box(other), false);
-    assert.equal(a.d.activeElement, other.querySelector('.course-menu-btn'));
+    other.querySelector('.mode-btn').click();
+    assert.ok(a.shown(toggle) && !toggle.checked);
+    toggle.click();
+    assert.equal(JSON.parse(a.raw()).semesters[1].courses[1].retaken, undefined);
 });
 
 test('I already know my grade, and switching back, keep what was typed', () => {

@@ -347,7 +347,7 @@ export const targetNeed = (course, target, scale = GRADE_SCALE) => {
 };
 
 // Credits and unrounded grade points of the courses that count: those with a grade and credits,
-// except attempts that were retaken later (only the latest attempt counts).
+// except those switched off (saved as "retaken": only the latest attempt at a course counts).
 // pretend maps a course to points that stand in for its own (the what-if figures only).
 export const cgpaTotals = (courses, scale = GRADE_SCALE, pretend = null) => {
     let points = 0;

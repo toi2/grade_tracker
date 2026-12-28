@@ -843,9 +843,16 @@ html:has(.courses-container.packed) {
     font-size: 18px;
     font-weight: 700;
 }
-.sheet-note, .sheet-grade {
+.sheet-title:focus {
+    outline: none;
+}
+.sheet-note, .sheet-info {
     font-size: 12px;
     color: var(--muted);
+}
+.sheet-summary {
+    margin-top: 4px;
+    font-size: 13px;
 }
 .sheet-body {
     flex: 1;
@@ -868,36 +875,70 @@ html:has(.courses-container.packed) {
     margin-bottom: 16px;
 }
 .sheet-semester-heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     font-weight: 700;
     margin-bottom: 4px;
 }
+.sheet-have {
+    font-size: 12px;
+    color: var(--muted);
+}
+.sheet-choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 4px;
+}
+.sheet-option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    cursor: pointer;
+}
 .sheet-course {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 6px 8px;
+    gap: 2px 8px;
     background-color: var(--inset);
     border-radius: 6px;
-    padding: 8px;
+    padding: 6px 8px;
     margin-top: 6px;
 }
+.sheet-name, .sheet-meta {
+    grid-column: 1;
+}
+.sheet-course .sheet-reason, .sheet-course .sheet-info {
+    grid-column: 1 / -1;
+}
 .sheet-name {
-    width: 100%;
     font-size: 13px;
-    border-radius: 4px;
-    padding: 4px 6px;
+    overflow-wrap: anywhere;
 }
-.sheet-details, .sheet-course .sheet-reason {
-    grid-column: 2;
-}
-.sheet-details {
+.sheet-meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 14px;
+    gap: 4px 10px;
+    font-size: 12px;
+    color: var(--muted);
+}
+.sheet-skip {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    padding: 2px 4px;
+    font-size: 12px;
+    color: var(--muted);
+    text-decoration: underline;
+}
+.sheet-skip:hover {
+    color: var(--text);
+}
+.sheet-skip[hidden] {
+    display: none;
+}
+.sheet-meta .sheet-field input {
+    width: 52px;
 }
 .sheet-field {
     display: flex;
@@ -919,8 +960,14 @@ html:has(.courses-container.packed) {
     font-size: 12px;
     color: var(--caution);
 }
-.sheet-off .sheet-name, .sheet-off .sheet-details {
-    opacity: 0.75;
+.sheet-skipped .sheet-name {
+    text-decoration: line-through;
+}
+.sheet-skipped .sheet-name, .sheet-kept .sheet-name {
+    color: var(--muted);
+}
+.sheet-skipped .sheet-meta, .sheet-kept .sheet-meta {
+    opacity: 0.7;
 }
 .sheet-check {
     font-size: 13px;
@@ -989,21 +1036,57 @@ html:has(.courses-container.packed) {
 .quick-max {
     white-space: nowrap;
 }
-/* Retaken courses */
-.retake-row {
-    margin-top: 6px;
+/* "Count in CGPA" */
+input.switch {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 30px;
+    height: 18px;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--muted);
+    border-radius: 9px;
+    background-color: var(--field);
+    cursor: pointer;
 }
-.retake-label {
+input.switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: var(--muted);
+}
+input.switch:checked {
+    background-color: var(--primary);
+    border-color: var(--primary);
+}
+input.switch:checked::after {
+    left: 14px;
+    background-color: white;
+}
+input.switch:focus-visible {
+    outline: 2px solid var(--accent-soft);
+    outline-offset: 2px;
+}
+.count-field {
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 12px;
     color: var(--muted);
+    cursor: pointer;
 }
 .retake-note {
     font-size: 12px;
     color: var(--caution);
     overflow-wrap: anywhere;
+}
+.retake-note:empty {
+    display: none;
 }
 .course-card.not-counted {
     border-style: dashed;
@@ -1571,6 +1654,14 @@ select:focus-visible, select.input-field:focus-visible {
         min-width: 32px;
         min-height: 32px;
     }
+    input.switch {
+        min-width: 0;
+        min-height: 0;
+    }
+    .sheet-option input {
+        min-width: 0;
+        min-height: 0;
+    }
     summary {
         padding-block: 6px;
     }
@@ -1605,12 +1696,8 @@ select:focus-visible, select.input-field:focus-visible {
         width: 36px;
         height: 36px;
     }
-    .sheet-course-check, .sheet-semester-check {
-        width: 32px;
-        height: 32px;
-    }
     /* A small box in a label that is the whole target. The class outranks the rule above */
-    .retake-label input.retaken-input, .scale-row .scale-round input {
+    .scale-row .scale-round input {
         width: 20px;
         height: 20px;
         min-width: 0;
@@ -1622,7 +1709,7 @@ select:focus-visible, select.input-field:focus-visible {
         min-width: 0;
         min-height: 0;
     }
-    .retake-label, .scale-round {
+    .count-field, .sheet-option, .scale-round {
         min-height: 32px;
     }
     #search-input {

@@ -258,7 +258,7 @@ test('summary: letters, points, notes and the CGPA figures', () => {
         ['XYZ102', '', '4.0', ''],
         ['XYZ103', '', '3.5', ''],
         ['XYZ104', 'F', '0.0', ''],
-        ['XYZ105', 'C', '2.0', 'Retaken, not counted'],
+        ['XYZ105', 'C', '2.0', 'Not counted'],
         ['XYZ201', 'B+', '3.3', ''],
         ['XYZ202', 'A', '4.0', 'In progress (estimate)'],
         ['XYZ203', '', '', 'No marks yet'],
