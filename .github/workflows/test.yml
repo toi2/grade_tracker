@@ -20,3 +20,7 @@ jobs:
         run: |
           npm run build:css
           git diff --exit-code -- css/tailwind.min.css
+      - name: Check that the service worker's file list is up to date
+        run: |
+          npm run build:sw
+          git diff --exit-code -- sw.js

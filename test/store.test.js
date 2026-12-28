@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     BACKUP_KEY, createStore, exportText, MESSAGES, NewerVersionError, parseData, STORAGE_KEY, UNREADABLE_KEY
 } from '../js/store.js';
+import { GRADE_SCALE } from '../js/grades.js';
 
 const fakeStorage = (initial = {}) => {
     const data = new Map(Object.entries(initial));
@@ -18,7 +19,7 @@ const fakeStorage = (initial = {}) => {
 };
 
 const V1 = '[ {"name":"Fall 2025","courses":[{"name":"A","credits":3,"components":[{"name":"Final","score":"45","outOf":"","weight":"50"}],"manualCGPA":""},{"name":"Q","credits":"3","components":[],"manualCGPA":"3.0"}]} ]';
-const semesters = () => parseData(V1);
+const semesters = () => parseData(V1).semesters;
 
 test('version 1 is migrated: mode, bonus marks, blank outOf, strings', () => {
     const [a, q] = semesters()[0].courses;
@@ -32,7 +33,7 @@ test('version 1 is migrated: mode, bonus marks, blank outOf, strings', () => {
 
 test('version 2 keeps a blank outOf blank and keeps the saved mode', () => {
     const doc = { version: 2, semesters: [{ name: 's', courses: [{ name: 'c', credits: '3', components: [{ name: '', score: '1', outOf: '', weight: '10' }], manualCGPA: '2', bonusMarks: '1', mode: 'detailed' }] }] };
-    assert.deepEqual(parseData(JSON.stringify(doc)), doc.semesters);
+    assert.deepEqual(parseData(JSON.stringify(doc)).semesters, doc.semesters);
 });
 
 test('export writes version 2, without ids, and reads back the same', () => {
@@ -43,7 +44,7 @@ test('export writes version 2, without ids, and reads back the same', () => {
     const text = exportText(state);
     assert.equal(JSON.parse(text).version, 2);
     assert.ok(!text.includes('"id"'));
-    assert.deepEqual(parseData(text), semesters());
+    assert.deepEqual(parseData(text).semesters, semesters());
 });
 
 test('bad data throws', () => {
@@ -51,7 +52,7 @@ test('bad data throws', () => {
         '[{"courses":[{"name":{}}]}]', '{"version":2}', '{"version":1,"semesters":[]}', '{"semesters":[]}']) {
         assert.throws(() => parseData(bad), undefined, bad);
     }
-    assert.throws(() => parseData('{"version":3,"semesters":[]}'), NewerVersionError);
+    assert.throws(() => parseData('{"version":4,"semesters":[]}'), NewerVersionError);
 });
 
 test('loading does not write; the first save backs up the raw version 1 text once', () => {
@@ -85,7 +86,7 @@ test('if the backup cannot be written, the version 1 data is not overwritten', (
 test('unreadable data is copied aside', () => {
     const storage = fakeStorage({ [STORAGE_KEY]: '[{"name":"X"}]' });
     const loaded = createStore(storage).load();
-    assert.deepEqual(loaded, { semesters: [], error: MESSAGES.unreadable });
+    assert.deepEqual(loaded, { semesters: [], scale: GRADE_SCALE, error: MESSAGES.unreadable });
     assert.equal(storage.data.get(UNREADABLE_KEY), '[{"name":"X"}]');
 });
 
@@ -99,7 +100,7 @@ test('unreadable data that cannot be copied is never overwritten', () => {
 });
 
 test('newer version is refused and never overwritten', () => {
-    const newer = '{"version":3,"semesters":[],"extra":1}';
+    const newer = '{"version":4,"semesters":[],"extra":1}';
     const storage = fakeStorage({ [STORAGE_KEY]: newer });
     const store = createStore(storage);
     assert.equal(store.load().error, MESSAGES.newer);
@@ -112,9 +113,9 @@ test('newer data written after loading (another tab) is not overwritten', () => 
     const storage = fakeStorage();
     const store = createStore(storage);
     store.load();
-    storage.data.set(STORAGE_KEY, '{"version":3}');
+    storage.data.set(STORAGE_KEY, '{"version":4}');
     assert.equal(store.save([]).ok, false);
-    assert.equal(storage.data.get(STORAGE_KEY), '{"version":3}');
+    assert.equal(storage.data.get(STORAGE_KEY), '{"version":4}');
 });
 
 test('full storage returns a message instead of throwing', () => {
@@ -126,7 +127,7 @@ test('full storage returns a message instead of throwing', () => {
 test('blocked storage: load and save report it', () => {
     for (const storage of [null, { getItem() { throw new Error('SecurityError'); } }]) {
         const store = createStore(storage);
-        assert.deepEqual(store.load(), { semesters: [], error: MESSAGES.blocked });
+        assert.deepEqual(store.load(), { semesters: [], scale: GRADE_SCALE, error: MESSAGES.blocked });
         assert.deepEqual(store.save([]), { ok: false, message: MESSAGES.blocked });
     }
 });

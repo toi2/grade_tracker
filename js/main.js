@@ -1,4 +1,5 @@
 import { initApp } from './ui.js';
+import { initOffline } from './offline.js';
 
 let storage = null;
 try {
@@ -9,3 +10,6 @@ try {
 
 // Chart is undefined if the library failed to load; the app works without it
 initApp({ window, storage, Chart: window.Chart });
+
+// Last, and on its own: the tracker works without it
+initOffline(window);
