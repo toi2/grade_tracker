@@ -32,9 +32,18 @@ A free tracker for your course grades, semester GPA and overall CGPA. It updates
 
 1. Download your grade sheet PDF from Connect.
 2. Click **Import grades**, then **Import Grade Sheet**, and choose the PDF.
-3. Check the preview. You can untick courses or correct names, credits and grade points.
+3. Check the preview. Every course on the sheet is listed and will be added, and the tracker works out which ones count, so you do not need to change anything. To leave a course out, press **Skip** beside it (**Add back** undoes that).
 4. Look at the line at the bottom. It tells you whether the CGPA matches the one on your sheet.
-5. Click **Add to tracker**.
+5. Click **Add to tracker**. You can undo it for 8 seconds.
+
+**How importing decides what counts:**
+
+- All courses are added, including earlier attempts, withdrawals and fails. Some are just not counted; each course's **Count in CGPA** switch changes that afterwards.
+- **Not counted:** an earlier attempt at a course you took again, an attempt the sheet marks **(NT)**, and courses without grade points (**W**, **I**, **P**). **(RP)** (repeat, to improve a grade) and **(RT)** (retake, after a fail) attempts count.
+- A sheet prints 0 credits for an F, though it counts with the course's full credits. These are worked out from the semester's **Credits Attempted** and checked against its GPA, or taken from another attempt at the course. If neither works, the preview asks you to enter them.
+- Imported courses are in **Grade view**. You can change their names, credits and grade points afterwards.
+
+**If you already have a semester**, choose **Keep mine** or **Replace with sheet** for it. Replacing is chosen for you only when every course you have there is in Grade view, has no components, and its course code is on the sheet for that semester. Otherwise yours is kept, so typed marks are not lost. So if an earlier import counted the wrong courses, just import the sheet again.
 
 **With Sync from Connect (optional add-on, for computers):**
 
@@ -78,13 +87,13 @@ Each of the 3 places is then worth a third of that weight. The highest percentag
 
 When you change a whole category from its heading, a category that already has components or a best-of keeps its own setting. An empty one takes the best-of along.
 
-### Retaken courses
+### Which courses count
 
-BRAC University counts only your latest attempt at a course. On the **earlier** attempt, open the course’s **⋯** menu and choose **Retaken later**. A ticked box then stays on the card; untick it to count the course again.
+Every course has a **Count in CGPA** switch, shown when the course is open. It is on by default.
 
-- The course is left out of its semester CGPA and your overall CGPA, and so out of the planner and the trend chart. It still shows its own grade, and the card says it is not counted.
-- When two semesters have the same course code, such as `CSE110`, the earlier course is marked **Retaken?** and its card shows the box with a reminder. Nothing is ever ticked for you. This needs a season and year in both semester names, such as `Spring 2026`.
-- Replacing a semester by importing a grade sheet clears its ticks.
+- A course switched off is left out of its semester CGPA and your overall CGPA, and so out of the planner, the trend chart and degree progress. It still shows its own grade, and the card says **Not counted**.
+- BRAC University counts only your latest attempt at a course. When two semesters have the same course code, such as `CSE110`, the earlier course is marked **Retaken?** and its card says so. Switch it off yourself; the tracker never changes a switch on a course you already have. This needs a season and year in both semester names, such as `Spring 2026`.
+- Importing a grade sheet sets the switches for you.
 
 ### Changing the grading scale
 
@@ -154,7 +163,7 @@ The **CGPA trend** box shows your semester GPA (dashed line) and overall CGPA (s
 Type the **Total credits your degree needs** to see credits done, in progress and left.
 
 - **Done:** courses with points above 0 that are finished (typed-in grade points, or marks for the full 100%).
-- **In progress:** other courses that are not failed or retaken, even without marks. A finished F earns nothing.
+- **In progress:** other courses that are not failed and are counted, even without marks. A finished F earns nothing.
 - The button copies a figure into the planner's **Credits still to take**: what you need, minus courses already in your CGPA, plus finished Fs, which you must earn again.
 
 ### Coming up
@@ -198,7 +207,7 @@ Before you have any semesters, **Import grades** and **Add New Semester** are in
 
 Click **Menu**, then **Print summary**, or press Ctrl+P (⌘P on a Mac). To get a PDF, choose **Save as PDF** in the print window.
 
-The page lists your overall CGPA and the credits counted, then each semester's courses with credits, grade, points and notes such as **In progress (estimate)** or **Retaken, not counted**. It is black on white, says that it is unofficial and not a BRAC University document, and leaves out what-if figures. A course with typed-in grade points gets a letter only if its points belong to just one grade (4.0 could be A or A+, so it gets none).
+The page lists your overall CGPA and the credits counted, then each semester's courses with credits, grade, points and notes such as **In progress (estimate)** or **Not counted**. It is black on white, says that it is unofficial and not a BRAC University document, and leaves out what-if figures. A course with typed-in grade points gets a letter only if its points belong to just one grade (4.0 could be A or A+, so it gets none).
 
 ## Your data
 
@@ -206,10 +215,10 @@ The page lists your overall CGPA and the credits counted, then each semester's c
 
 Your grades are saved only in the browser you use. Clearing the browser's data deletes them.
 
-- **Menu**, then **Export Data**, saves a backup file with your semesters, courses, retake ticks, target grades and grading scale.
+- **Menu**, then **Export Data**, saves a backup file with your semesters, courses, which of them count, target grades and grading scale.
 - A reminder appears at the bottom if your grades changed and your last export was 30 days ago (or, if you never exported, 7 days after your first change). **Later** hides it for 7 days.
 - **Import grades**, then **Import Data**, loads that file, on this device or another one. It replaces what is in the tracker, including the grading scale: a file without one means the BRAC University scale.
-- A backup, or saved data, that uses retake ticks, your own scale, best-of, due dates, a chosen target grade or a category you picked yourself cannot be opened by an older copy of the tracker. Reload the page to get the latest version.
+- A backup, or saved data, that uses a course switched off, your own scale, best-of, due dates, a chosen target grade or a category you picked yourself cannot be opened by an older copy of the tracker. Reload the page to get the latest version.
 
 ### Use it offline and on your home screen
 
@@ -230,7 +239,7 @@ When the tracker has been updated, a bar says **A new version is ready.** Click 
 - Your grades and grade sheet are never uploaded. The PDF is read inside your browser.
 - Your name and student ID on the grade sheet are not saved.
 - There are no accounts, ads or tracking.
-- A shared course link holds the course name, credits, component names, categories, Out of, weights, best-of and, only if you tick it, due dates. It never holds scores, bonus marks, grades, targets, semesters or retake ticks. Check the names you typed before sharing: anyone with the link can read them. The setup is after the `#`, which your browser does not send to the website.
+- A shared course link holds the course name, credits, component names, categories, Out of, weights, best-of and, only if you tick it, due dates. It never holds scores, bonus marks, grades, targets, semesters or which courses count. Check the names you typed before sharing: anyone with the link can read them. The setup is after the `#`, which your browser does not send to the website.
 - The copy kept for offline use holds only the tracker's own files, never your grades.
 - The optional add-on never sees your password. It only passes your grade sheet PDF from the Connect tab to the tracker tab. [Details](extension/README.md#privacy).
 
@@ -240,7 +249,7 @@ When the tracker has been updated, a bar says **A new version is ready.** Click 
 2. The course percentage uses **only the components that have scores so far**, so it is an estimate until the course ends. Bonus marks are then added.
    - In a best-of category, each of the N places is worth the category weight divided by N. Only the N highest scored marks fill them; empty places count as work still to do. The whole category weight counts towards Total Weight.
 3. The percentage becomes grade points using your grading scale, which starts as the table below.
-4. CGPA is the average of the grade points, with each course counted by its credits. Courses without marks are left out, and so are courses ticked as retaken, in both semester and overall CGPA.
+4. CGPA is the average of the grade points, with each course counted by its credits. Courses without marks are left out, and so are courses with **Count in CGPA** switched off, in both semester and overall CGPA.
 
 | Percentage | Grade | Points |
 |---|---|---|
@@ -260,8 +269,6 @@ When the tracker has been updated, a bar says **A new version is ready.** Click 
 
 A mark up to 0.5 below a cut-off is rounded up, so 84.5 counts as 85. The exception is A+, which needs a full 97.
 
-If a grade sheet shows a retaken course, only the latest attempt is ticked. You can change this in the preview.
-
 ## Report a problem or suggest something
 
 Click **Menu**, then **Report a problem**, or go straight to [the new issue page](https://github.com/toi2/grade_tracker/issues/new/choose) and pick **Problem** or **Idea**.
@@ -271,7 +278,8 @@ You need a free GitHub account, and **issues are public**: do not include your n
 ## Good to know
 
 - This is a student project. It is not an official BRAC University service, and your official grade sheet is always the correct record.
-- Grade sheet import was checked against a real one-page sheet. Sheets with retakes, fails, withdrawals or several pages have only been tested with made-up examples, so check the preview carefully.
+- Grade sheet import was checked against two real sheets, one of them two pages with repeats, a retake and fails. Withdrawals have only been tested with made-up examples, so check the preview carefully.
+- **P** courses are not counted, so degree progress does not add their credits to the credits done.
 - On touch screens, open **Menu** and press **Rearrange**, then drag a semester or course by its dotted grip. This has only been tested on an emulated phone, not a real one; the up and down buttons do the same job.
 
 ## For developers

@@ -94,6 +94,19 @@ test('a semester continues over a page break with repeated headers', () => {
     }
 });
 
+test('totals at the top of the next page still belong to the semester', () => {
+    const one = sheet([...HEADER, 'SEMESTER: FALL 2031', course('XYZ101', 'ONE', '3.00', 'B+', '3.30'),
+        course('XYZ102', 'TWO', '0.00', 'F', '0.00'), 'Page 1 of 2']);
+    const two = sheet(['BRAC University', 'Page 2 of 2', 'GRADE SHEET', 'UNOFFICIAL COPY', HEADER.at(-1),
+        'SEMESTER Credits Attempted 6.00 Credits Earned 3.00 GPA 1.65',
+        'CUMULATIVE Credits Attempted 6.00 Credits Earned 3.00 CGPA 1.65'], 2);
+    const parsed = parseGradeSheet([...one, ...two]);
+    const [{ officialGpa, creditsAttempted, creditsEarned }] = parsed.semesters;
+    assert.deepEqual([parsed.semesters.length, officialGpa, creditsAttempted, creditsEarned, parsed.officialCgpa], [1, 1.65, 6, 3, 1.65]);
+    assert.deepEqual(parsed.warnings, []);
+    assert.equal(planImport(parsed, []).semesters[0].courses[1].credits, '3');
+});
+
 test('grades without points: blank, dash or zero', () => {
     const courses = only(
         course('XYZ101', 'ONE', '3.00', 'B+', '3.30'),
@@ -112,7 +125,7 @@ test('anything unreadable is reported, never guessed', () => {
             course('XYZ102', 'NO GRADE HERE', '3.00', '??'),
             course('XY-ODD', 'STRANGE CODE', '3.00', 'A', '4.00'),
             course('XYZ103', 'TOO MANY POINTS', '3.00', 'A', '9.00'),
-            course('XYZ104', 'MARKED', '3.00', 'B', '(RT)'),
+            course('XYZ104', 'MARKED', '3.00', 'B', '(XX)'),
             course('XYZ105', 'NO POINTS', '3.00', 'A')
         ], '3.30', '3.30', '12.00'),
         'XYZ999 STRAY 3.00 A 4.00'
@@ -125,10 +138,14 @@ test('anything unreadable is reported, never guessed', () => {
     }
 });
 
-test('a mark beside the grade keeps the printed points and warns', () => {
-    const parsed = parse(...semester('FALL 2031', [[[50, 'XYZ101'], [105, 'ONE'], [387, '3.00'], [433, 'B+ (RT)'], [510, '3.30']]]));
-    assert.equal(parsed.semesters[0].courses[0].points, 3.3);
-    assert.match(parsed.warnings.join(), /\(RT\)/);
+test('a mark beside the grade is kept with the points; only unknown marks warn', () => {
+    for (const mark of ['NT', 'RP', 'RT', 'XX']) {
+        const parsed = parse(...semester('FALL 2031', [course('XYZ101', 'ONE', '3.00', `B+ (${mark})`, '3.30')]));
+        const [read] = parsed.semesters[0].courses;
+        assert.deepEqual([read.points, read.mark], [3.3, mark]);
+        assert.equal(parsed.warnings.join().includes(`(${mark})`), mark === 'XX', mark);
+        assert.equal(parsed.warnings.length, mark === 'XX' ? 1 : 0, mark);
+    }
 });
 
 test('long numbers are not quoted back', () => {
@@ -161,32 +178,124 @@ test('title case', () => {
 
 const c = (code, grade, points, credits = 3) => ({ code, title: 'T', credits, grade, points });
 const parsedOf = (...semesters) => ({ semesters: semesters.map(([name, ...courses]) => ({ name, courses })), officialCgpa: 3, warnings: [] });
-const ticks = plan => plan.semesters.map(s => s.courses.map(course => [course.selected, course.reason]));
+const ticks = plan => plan.semesters.map(s => s.courses.map(course => [course.counted, course.reason]));
 
-test('plan: courses without points and earlier attempts are not ticked', () => {
+test('plan: every course is kept; those without points and earlier attempts are not counted', () => {
     const plan = planImport(parsedOf(
-        ['Spring 2031', c('A', 'F', 0), c('B', 'C', 2), c('D', 'W', null)],
+        ['Spring 2031', c('A', 'F', 0), c('B', 'C', 2), c('D', 'W', null), c('E', 'I', null), c('G', 'P', null), c('H', 'B', null)],
         ['Fall 2031', c('A', 'B', 3), c('B', 'W', null)]
     ), []);
     assert.deepEqual(ticks(plan), [
-        [[false, REASONS.retaken], [true, null], [false, REASONS.noPoints]],
-        [[true, null], [false, REASONS.noPoints]]
+        [[false, REASONS.retaken], [true, null], [false, REASONS.W], [false, REASONS.I], [false, REASONS.P], [false, REASONS.noPoints]],
+        [[true, null], [false, REASONS.W]]
     ]);
     assert.equal(plan.semesters[0].courses[2].points, '');
 });
 
-test('plan: an F counts, a zero-credit F is explained, unusual grades are not ticked', () => {
-    const [[f, zero, odd]] = ticks(planImport(parsedOf(['Fall 2031', c('A', 'F', 0), c('B', 'F', 0, 0), c('D', 'Z', 2)]), []));
-    assert.deepEqual(f, [true, null]);
-    assert.ok(zero[0] && /0 credits/.test(zero[1]));
-    assert.deepEqual(odd, [false, REASONS.unusual]);
+test('plan: an F counts, unknown credits are asked for, unusual grades count with a note', () => {
+    const [f, zero, odd] = planImport(parsedOf(['Fall 2031', c('A', 'F', 0), c('B', 'F', 0, 0), c('D', 'Z', 2)]), []).semesters[0].courses;
+    assert.deepEqual([f.counted, f.needsCredits], [true, false]);
+    assert.deepEqual([zero.counted, zero.needsCredits, zero.credits], [true, true, '0']);
+    assert.deepEqual([odd.counted, odd.note], [true, REASONS.unusual]);
+});
+
+const marked = (mark, ...args) => ({ ...c(...args), mark });
+const failed = (code) => c(code, 'F', 0, 0);
+// semesters: [name, attempted, gpa, ...courses]
+const withTotals = (...semesters) => planImport({
+    semesters: semesters.map(([name, creditsAttempted, officialGpa, ...courses]) => ({ name, courses, creditsAttempted, officialGpa })),
+    officialCgpa: null, warnings: []
+}, []).semesters.map(s => s.courses);
+const figures = courses => courses.map(course => [course.credits, course.counted, course.reason, course.note]);
+const counted = n => `F counts as ${n} credits`;
+const unknown = course => assert.deepEqual([course.credits, course.counted, course.needsCredits, course.note], ['0', true, true, null]);
+
+test('plan: an NT attempt is not counted, and the RP or RT attempt is', () => {
+    const [first, later] = planImport(parsedOf(
+        ['Spring 2031', marked('NT', 'A', 'C-', 1.7), c('B', 'D', 1), marked('NT', 'D', 'C', 2)],
+        ['Fall 2031', marked('RP', 'A', 'A', 4), marked('RT', 'B', 'B', 3)]
+    ), []).semesters.map(s => figures(s.courses));
+    assert.deepEqual(first, [['3', false, REASONS.retaken, null], ['3', false, REASONS.retaken, null],
+        ['3', false, REASONS.notCounted, null]]);
+    assert.deepEqual(later, [['3', true, null, null], ['3', true, null, null]]);
+});
+
+test('plan: NT on the later attempt leaves the earlier one counted', () => {
+    assert.deepEqual(ticks(planImport(parsedOf(
+        ['Spring 2031', c('A', 'B', 3)],
+        ['Fall 2031', marked('NT', 'A', 'C', 2)]
+    ), [])), [[[true, null]], [[false, REASONS.notCounted]]]);
+});
+
+test('plan: an F gets the credits left over from the semester total', () => {
+    const [courses] = withTotals(['Fall 2031', 9, 2.1, c('A', 'B', 3), failed('B'), c('D', 'B+', 3.3)]);
+    assert.deepEqual(figures(courses)[1], ['3', true, null, counted(3)]);
+    // No GPA printed: the total alone is used
+    assert.equal(withTotals(['Fall 2031', 7.5, null, c('A', 'B', 3), failed('B')])[0][1].credits, '4.5');
+});
+
+test('plan: two Fs share what is left, after other attempts are taken out', () => {
+    const [equal] = withTotals(['Fall 2031', 9, 1, c('A', 'B', 3), failed('B'), failed('D')]);
+    assert.deepEqual(equal.map(x => x.credits), ['3', '3', '3']);
+    const [known] = withTotals(
+        ['Spring 2031', 7, 1.29, c('A', 'B', 3), failed('B'), failed('D')],
+        ['Fall 2031', 1, 3, c('B', 'B', 3, 1)]
+    );
+    assert.deepEqual(known.map(x => x.credits), ['3', '1', '3']);
+    // No believable split: left for the user
+    const [odd] = withTotals(['Fall 2031', 3.5, 2.57, c('A', 'B', 3), failed('B'), failed('D')]);
+    unknown(odd[1]);
+});
+
+test('plan: a total that the GPA contradicts, or none, falls back', () => {
+    for (const [attempted, gpa] of [[9, 3], [null, 2.1], [3, 3], [15, 0.6]]) {
+        const [courses] = withTotals(['Fall 2031', attempted, gpa, c('A', 'B', 3), failed('B')]);
+        unknown(courses[1]);
+        // Another attempt at the course supplies the credits
+        const [, later] = withTotals(['Spring 2032', 3, 4, c('B', 'A', 4, 4)], ['Fall 2031', attempted, gpa, c('A', 'B', 3), failed('B')]);
+        assert.equal(later[1].credits, '4');
+    }
+});
+
+test('plan: courses without points are only allowed for when the answer is unique', () => {
+    const [w] = withTotals(['Fall 2031', 6, 1.5, c('A', 'B', 3), failed('B'), c('W1', 'W', null, 0)]);
+    assert.equal(w[1].credits, '3');
+    // A P with printed credits may or may not be in the total: 3 or 6
+    const [p] = withTotals(['Fall 2031', 9, 1, c('A', 'B', 3), failed('B'), c('P1', 'P', null)]);
+    unknown(p[1]);
+    // Only one of the two readings is a believable course
+    const [one] = withTotals(['Fall 2031', 6, 1.5, c('A', 'B', 3), failed('B'), c('P1', 'P', null)]);
+    assert.equal(one[1].credits, '3');
+    // With nothing but an F, a GPA of 0 cannot confirm the total
+    const [zero] = withTotals(['Fall 2031', 6, 0, failed('B'), c('W1', 'W', null, 0)]);
+    unknown(zero[0]);
+});
+
+test('plan: an F marked NT, then a retake that is also an F', () => {
+    const [first, later] = withTotals(
+        ['Spring 2031', 6, 1.5, c('A', 'B', 3), { ...failed('B'), mark: 'NT' }],
+        ['Fall 2031', 6, 1.5, c('D', 'B', 3), { ...failed('B'), mark: 'RP' }]
+    );
+    assert.deepEqual(figures(first)[1], ['3', false, REASONS.retaken, null]);
+    assert.deepEqual(figures(later)[1], ['3', true, null, counted(3)]);
 });
 
 test('plan: semesters already in the tracker match by term and year', () => {
     const plan = planImport(parsedOf(['Spring 2031', c('A', 'A', 4)], ['Fall 2031', c('B', 'A', 4)], ['Summer 2031', c('D', 'A', 4)]),
-        [{ name: 'New Semester' }, { name: 'fall 31' }, { name: 'Summer 2030' }, { name: 'Spring' }]);
-    assert.deepEqual(plan.semesters.map(s => [s.selected, s.replaceIndex, s.reason]),
-        [[true, null, null], [false, 1, REASONS.inTracker], [true, null, null]]);
+        [{ name: 'New Semester', courses: [] }, { name: 'fall 31', courses: [] }, { name: 'Summer 2030', courses: [] }, { name: 'Spring', courses: [] }]);
+    assert.deepEqual(plan.semesters.map(s => s.replaceIndex), [null, 1, null]);
+});
+
+test('plan: replacing is the default only if nothing typed could be lost', () => {
+    const quick = (name, more) => ({ name, mode: 'quick', components: [], ...more });
+    const replaces = (...courses) => planImport(parsedOf(['Fall 2031', c('XYZ101', 'A', 4), c('XYZ102', 'W', null)]),
+        [{ name: 'Fall 2031', courses }]).semesters[0].replace;
+    assert.ok(replaces(quick('XYZ101 - One'), quick('xyz 102', { retaken: true })));
+    assert.ok(replaces());
+    assert.ok(!replaces(quick('XYZ101'), quick('XYZ103')), 'a course the sheet does not have');
+    assert.ok(!replaces(quick('My course')), 'no course code');
+    assert.ok(!replaces(quick('XYZ101', { mode: 'detailed' })), 'Marks view');
+    assert.ok(!replaces(quick('XYZ101', { components: [{ name: 'Quiz' }] })), 'typed components');
 });
 
 test('merge: replace in place, append the rest newest first, leave others alone', () => {
@@ -200,4 +309,5 @@ test('merge: replace in place, append the rest newest first, leave others alone'
     assert.equal(existing[1].name, 'Fall 25');
     assert.deepEqual(toTrackerCourse({ name: 'N', credits: '3', points: '3.30' }),
         { name: 'N', credits: '3', components: [], manualCGPA: '3.30', bonusMarks: '0', mode: 'quick' });
+    assert.equal(toTrackerCourse({ name: 'N', credits: '3', points: '', counted: false }).retaken, true);
 });

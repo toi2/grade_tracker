@@ -152,7 +152,6 @@ const courseTemplate = (id) => `
             <button type="button" class="more-btn course-menu-btn" data-menu aria-expanded="false" aria-controls="course-menu-${id}">&#8943;</button>
             <div id="course-menu-${id}" class="menu hidden">
                 <button type="button" class="mode-btn menu-item"></button>
-                <button type="button" class="retaken-btn menu-item">Retaken later<small>Don't count this attempt</small></button>
                 <button type="button" class="copy-setup-btn menu-item">Copy setup<small>Reuse it, or share a link</small></button>
                 <button type="button" class="delete-course-btn menu-item btn-danger">Delete course</button>
             </div>
@@ -169,15 +168,12 @@ const courseTemplate = (id) => `
                 <label class="bonus-marks-label" for="bonus-${id}">Bonus Marks:</label>
                 <input id="bonus-${id}" type="number" min="0" step="0.5" inputmode="decimal" class="bonus-marks-input input-field w-12 text-xs rounded p-1 text-center">
             </div>
-        </div>
-
-        <div class="retake-row hidden">
-            <label class="retake-label">
-                <input type="checkbox" class="retaken-input" aria-describedby="retake-note-${id}">
-                Retaken later (don't count)
+            <label class="count-field">
+                <input type="checkbox" role="switch" class="count-input switch" aria-describedby="retake-note-${id}">
+                Count in CGPA
             </label>
-            <p id="retake-note-${id}" class="retake-note"></p>
         </div>
+        <p id="retake-note-${id}" class="retake-note"></p>
 
         <div class="detailed-mode">
             <div class="space-y-2">
@@ -488,7 +484,9 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         const shownLetter = cgpa === null ? '' : course.mode === 'quick' ? letterFor(cgpa, state.scale) : letter;
         set('.sum-name', course.name.trim() || 'Unnamed course');
         set('.sum-credits', Number.isNaN(credits) ? 'No credits' : `${short(credits)} cr`);
-        set('.sum-grade', cgpa === null ? 'No marks yet' : [shownLetter, formatPoints(cgpa)].filter(Boolean).join(' \u00b7 '));
+        // A withdrawn course from a grade sheet will never have marks
+        const none = course.retaken && course.mode === 'quick' ? 'No grade' : 'No marks yet';
+        set('.sum-grade', cgpa === null ? none : [shownLetter, formatPoints(cgpa)].filter(Boolean).join(' \u00b7 '));
         const tags = [];
         if (course.retaken || !(credits > 0)) tags.push('Not counted');
         else if (cgpa !== null && !isFinished(course, cgpa)) tags.push('In progress');
@@ -558,18 +556,11 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         allCourses().forEach(course => {
             const card = elements.get(course.id);
             const hint = hints.get(course);
-            let text = '';
-            if (course.retaken) text = 'Not counted in your CGPA.';
-            else if (hint) text = `${hint.code} is also in ${hint.semester}. If you retook it, tick this so only the latest counts.`;
+            const text = hint
+                ? `${hint.code} is also in ${hint.semester}. If you took it again, switch this off so only the latest counts.`
+                : '';
             card.classList.toggle('not-counted', course.retaken);
             showSummary(course, Boolean(hint));
-            const retakeShown = course.retaken || Boolean(hint);
-            const row = card.querySelector('.retake-row');
-            // Unticking can take the box away from under the cursor
-            const hadFocus = !retakeShown && row.contains(document.activeElement);
-            row.classList.toggle('hidden', !retakeShown);
-            card.querySelector('.retaken-btn').classList.toggle('hidden', retakeShown);
-            if (hadFocus) card.querySelector('.course-menu-btn').focus({ preventScroll: true });
             const note = card.querySelector('.retake-note');
             if (note.textContent !== text) note.textContent = text;
         });
@@ -876,7 +867,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         card.querySelector('.course-credits').value = course.credits;
         card.querySelector('.bonus-marks-input').value = course.bonusMarks;
         card.querySelector('.manual-cgpa-input').value = course.manualCGPA;
-        card.querySelector('.retaken-input').checked = course.retaken;
+        card.querySelector('.count-input').checked = !course.retaken;
         elements.set(course.id, card);
         showScale(course);
         container.appendChild(card);
@@ -1810,8 +1801,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             moveToGroup(findCourse(e.target.closest('.course-card').dataset.courseId), e.target);
             return;
         }
-        if (e.target.classList.contains('retaken-input')) {
-            findCourse(e.target.closest('.course-card').dataset.courseId).retaken = e.target.checked;
+        if (e.target.classList.contains('count-input')) {
+            findCourse(e.target.closest('.course-card').dataset.courseId).retaken = !e.target.checked;
             refreshTotals();
             save();
             return;
@@ -1845,11 +1836,6 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             refreshTotals();
             save();
             if (button.classList.contains('know-grade-btn')) card.querySelector('.manual-cgpa-input').focus();
-        } else if (button.classList.contains('retaken-btn')) {
-            course.retaken = true;
-            card.querySelector('.retaken-input').checked = true;
-            refreshTotals();
-            save();
         } else if (button.classList.contains('collapse-btn')) {
             setCollapsed(semester, !semester.collapsed);
             updateDragState();

@@ -66,45 +66,112 @@ const C = (name, manualCGPA = '2.00') =>
 const S = (name, ...courses) => ({ name, courses });
 const N = semesters => semesters.map(s => [s.name, s.courses.map(c => c.name)]);
 
-test('defaults, reasons and a matching CGPA check', async () => {
+const skips = a => a.qa('.sheet-skip');
+const lines = a => a.qa('.sheet-course p.sheet-reason, .sheet-course p.sheet-info').filter(x => !x.hidden).map(x => x.textContent);
+const summary = a => a.q('.sheet-summary').textContent;
+const check = a => a.q('.sheet-check').textContent;
+const counts = a => a.saved().map(s => s.courses.map(c => !c.retaken));
+const code = (name, manualCGPA, more) => ({ ...C(name, manualCGPA), ...more });
+
+test('preview: every course added by default, quiet lines and the CGPA of the sheet', async () => {
     const a = await boot();
     await a.choose();
     assert.ok(a.q('dialog.sheet-dialog').open);
     assert.match(a.q('.sheet-note').textContent, /never uploaded/);
-    assert.deepEqual(a.qa('.sheet-semester-check').map(x => x.checked), [true, true, true]);
-    assert.deepEqual(a.qa('.sheet-course-check').map(x => x.checked), [false, true, true, false, true]);
-    assert.deepEqual(a.qa('.sheet-reason').map(x => x.textContent), ['retaken later', 'no grade points, not counted']);
-    assert.equal(a.qa('.sheet-name')[0].value, 'XYZ101 - Introduction to Examples');
-    assert.match(a.q('.sheet-check').textContent, /3\.67\. It matches/);
+    assert.equal(summary(a), 'All 5 courses will be added. 3 count towards your CGPA.');
+    assert.equal(a.qa('dialog input').length, 0, 'no checkboxes or switches');
+    assert.deepEqual(skips(a).map(x => x.textContent), Array(5).fill('Skip'));
+    assert.equal(skips(a)[0].getAttribute('aria-label'), 'Skip XYZ101 - Introduction to Examples');
+    assert.deepEqual(lines(a), ['Not counted: taken again later', 'Not counted: withdrawn']);
+    assert.equal(a.qa('.sheet-name')[0].textContent, 'XYZ101 - Introduction to Examples');
+    assert.equal(a.qa('.sheet-meta')[0].textContent, '3 cr \u00b7 Grade C');
+    assert.equal(check(a), 'CGPA: 3.67. It matches your sheet.');
+    assert.ok(a.q('.sheet-title').hasAttribute('autofocus'));
     assert.equal(a.raw(), null);
     assert.deepEqual(a.errs, []);
 });
 
-test('ticks and edits update the check; invalid values block adding', async () => {
+test('Skip and Add back: the row, both lines, and what is added', async () => {
     const a = await boot();
     await a.choose();
-    const points = a.qa('.sheet-points')[1];
-    a.tick(a.qa('.sheet-course-check')[0]);
-    assert.match(a.q('.sheet-check').textContent, /does not match/);
-    a.tick(a.qa('.sheet-course-check')[0]);
-    for (const bad of ['4.5', '-1']) {
-        a.set(points, bad);
-        assert.equal(points.getAttribute('aria-invalid'), 'true', bad);
+    const [, skip] = skips(a);
+    const row = skip.closest('.sheet-course');
+    skip.focus();
+    skip.click();
+    assert.equal(a.w.document.activeElement, skip);
+    assert.ok(row.classList.contains('sheet-skipped'));
+    assert.equal(skip.textContent, 'Add back');
+    assert.equal(skip.getAttribute('aria-label'), 'Add back XYZ102 - Sample Studies II');
+    assert.equal(row.querySelector('.sheet-info').textContent, 'Won\u2019t be added');
+    assert.equal(summary(a), '4 of 5 courses will be added. 2 count towards your CGPA.');
+    assert.equal(check(a), 'Without the skipped courses the CGPA is 3.50. Your sheet says 3.67.');
+    assert.ok(!a.q('.sheet-check').classList.contains('weight-warning'));
+    skip.click();
+    assert.ok(!row.classList.contains('sheet-skipped'));
+    assert.equal(summary(a), 'All 5 courses will be added. 3 count towards your CGPA.');
+    assert.match(check(a), /3\.67\. It matches/);
+    skip.click();
+    a.q('.sheet-add').click();
+    assert.deepEqual(N(a.saved()).at(-1), ['Spring 2031', ['XYZ101 - Introduction to Examples']]);
+});
+
+test('a skipped semester is not added and replaces nothing; nothing left disables Add', async () => {
+    const existing = [S('Summer 2031', code('XYZ101 - Mine', '1.00'))];
+    const a = await boot(existing);
+    await a.choose();
+    assert.ok(a.q('.sheet-replace').checked);
+    skips(a).slice(2, 4).forEach(x => x.click());
+    a.q('.sheet-add').click();
+    assert.deepEqual(a.saved().map(s => s.name), ['Summer 2031', 'Fall 2031', 'Spring 2031']);
+    assert.deepEqual(a.saved()[0], existing[0]);
+
+    const b = await boot();
+    await b.choose();
+    skips(b).forEach(x => x.click());
+    assert.equal(summary(b), 'No courses will be added.');
+    assert.ok(b.q('.sheet-add').disabled);
+});
+
+test('NT, RP and an F printed with 0 credits: all imported and the CGPA matches', async () => {
+    const a = await boot([], { lines: [
+        'SEMESTER: SPRING 2031',
+        'XYZ101 INTRODUCTION TO EXAMPLES 3.00 C (NT) 2.00',
+        'XYZ102 SAMPLE STUDIES II 3.00 A 4.00',
+        'SEMESTER: SUMMER 2031',
+        'XYZ101 INTRODUCTION TO EXAMPLES 3.00 A (RP) 4.00',
+        'XYZ201 FAILED MATTERS 0.00 F 0.00',
+        'SEMESTER Credits Attempted 6.00 Credits Earned 3.00 GPA 2.00',
+        'CUMULATIVE Credits Attempted 12.00 Credits Earned 6.00 CGPA 2.67'
+    ] });
+    await a.choose();
+    assert.ok(!a.q('.sheet-warnings'));
+    assert.deepEqual(lines(a), ['Not counted: taken again later', 'F counts as 3 credits']);
+    assert.match(check(a), /2\.67\. It matches/);
+    a.q('.sheet-add').click();
+    assert.deepEqual(counts(a), [[true, true], [false, true]]);
+    assert.equal(a.q('#overall-cgpa').textContent, '2.67');
+});
+
+test('an F whose credits cannot be told is counted and asks for them', async () => {
+    const a = await boot([], { lines: ['SEMESTER: SPRING 2031', 'XYZ101 ONE 3.00 A 4.00', 'XYZ102 TWO 0.00 F 0.00'] });
+    await a.choose();
+    const credits = a.q('.sheet-credits');
+    const request = a.q('.sheet-course p.sheet-reason');
+    assert.equal(a.qa('.sheet-credits').length, 1);
+    assert.ok(!request.hidden);
+    for (const bad of ['', '-1']) {
+        a.set(credits, bad);
+        assert.equal(credits.getAttribute('aria-invalid'), 'true', bad);
         assert.ok(a.q('.sheet-add').disabled);
     }
-    // An unticked course cannot block anything
-    a.tick(a.qa('.sheet-course-check')[1]);
-    assert.ok(!a.q('.sheet-add').disabled);
-    a.tick(a.qa('.sheet-course-check')[1]);
-    a.set(points, '1');
-    a.set(a.qa('.sheet-credits')[1], '');
-    assert.ok(a.q('.sheet-add').disabled);
-    a.set(a.qa('.sheet-credits')[1], '1');
-    a.set(a.qa('.sheet-name')[1], 'My own name');
+    // A skipped course asks for nothing and blocks nothing
+    skips(a)[1].click();
+    assert.ok(request.hidden && !a.q('.sheet-add').disabled);
+    skips(a)[1].click();
+    a.set(credits, '3');
+    assert.ok(request.hidden);
     a.q('.sheet-add').click();
-    const course = a.saved()[1].courses[0];
-    assert.equal(a.saved().find(s => s.name === 'Spring 2031').courses[0].name, 'My own name');
-    assert.equal(course.mode, 'quick');
+    assert.equal(a.q('#overall-cgpa').textContent, '2.00');
 });
 
 test('cancel changes nothing', async () => {
@@ -117,7 +184,7 @@ test('cancel changes nothing', async () => {
     assert.equal(a.qa('.course-card').length, 1);
 });
 
-test('adds newest first after existing semesters, as quick courses, and undo restores everything', async () => {
+test('adds every course, newest first, survives a reload, and undo restores everything', async () => {
     const a = await boot([S('Spring 2032', C('Current'))]);
     const before = a.raw();
     await a.choose();
@@ -126,43 +193,84 @@ test('adds newest first after existing semesters, as quick courses, and undo res
     assert.deepEqual(N(a.saved()), [
         ['Spring 2032', ['Current']],
         ['Fall 2031', ['XYZ301 - <Img Src=X Onerror=Alert(1)>']],
-        ['Summer 2031', ['XYZ101 - Introduction to Examples']],
-        ['Spring 2031', ['XYZ102 - Sample Studies II']]
+        ['Summer 2031', ['XYZ101 - Introduction to Examples', 'XYZ201 - Withdrawn Matters']],
+        ['Spring 2031', ['XYZ101 - Introduction to Examples', 'XYZ102 - Sample Studies II']]
     ]);
+    assert.deepEqual(counts(a), [[true], [true], [true, false], [false, true]]);
     assert.deepEqual(a.saved()[2].courses[0], C('XYZ101 - Introduction to Examples', '4.00'));
     assert.equal(a.q('#overall-cgpa').textContent, '3.25');
     assert.match(a.q('#notification').textContent, /Grade sheet imported/);
+
+    const again = await boot(a.saved());
+    assert.deepEqual(again.qa('.count-input').map(x => x.checked), [true, true, true, false, false, true]);
+    assert.equal(again.q('#overall-cgpa').textContent, '3.25');
+    assert.equal(again.qa('.sum-grade')[2].textContent, '4.0');
+    assert.equal(again.qa('.sum-grade')[3].textContent, 'No grade');
+
     a.q('.notification-undo').click();
     assert.equal(a.raw(), before);
     assert.equal(a.qa('.course-card').length, 1);
 });
 
-test('a semester already in the tracker is replaced only when ticked, in its own place', async () => {
-    const existing = [S('Spring 2032', C('Current')), S('Summer 31', C('Mine')), S('Extra', C('Other'))];
+test('a semester with typed marks or other courses is kept unless replacing is chosen', async () => {
+    const existing = [S('Spring 2032', C('Current')), S('Summer 31', C('Mine'))];
     let a = await boot(existing);
     await a.choose();
-    assert.deepEqual(a.qa('.sheet-semester-check').map(x => x.checked), [true, false, true]);
-    assert.match(a.qa('.sheet-semester')[1].textContent, /already in your tracker/);
+    assert.equal(a.qa('.sheet-choice').length, 1);
+    assert.ok(a.q('.sheet-keep').checked);
+    assert.match(a.q('.sheet-have').textContent, /so it is kept/);
+    assert.equal(summary(a), '3 of 5 courses will be added. 2 of them count towards your CGPA.');
+    // No Skip on courses that are not imported
+    assert.deepEqual(skips(a).map(x => x.hidden), [false, false, true, true, false]);
+    assert.ok(a.qa('.sheet-course')[2].classList.contains('sheet-kept'));
+    assert.match(a.q('.sheet-check').textContent, /3\.67\. It matches/);
     a.q('.sheet-add').click();
-    assert.deepEqual(N(a.saved()).slice(0, 3), N(existing));
+    assert.deepEqual(N(a.saved()).slice(0, 2), N(existing));
+    assert.equal(a.saved().length, 4);
 
     a = await boot(existing);
     await a.choose();
-    a.tick(a.qa('.sheet-semester-check')[1]);
+    a.tick(a.q('.sheet-replace'));
+    assert.ok(skips(a).every(x => !x.hidden));
+    // A choice made while replacing has no effect while kept, and comes back
+    const choose = selector => {
+        a.q(selector).click();
+        a.q(selector).dispatchEvent(new a.w.Event('input', { bubbles: true }));
+    };
+    skips(a)[2].click();
+    choose('.sheet-keep');
+    assert.match(check(a), /3\.67\. It matches/);
+    choose('.sheet-replace');
+    assert.equal(skips(a)[2].textContent, 'Add back');
+    skips(a)[2].click();
     a.q('.sheet-add').click();
-    assert.deepEqual(a.saved().map(s => s.name), ['Spring 2032', 'Summer 2031', 'Extra', 'Fall 2031', 'Spring 2031']);
-    assert.deepEqual(a.saved()[1].courses.map(c => c.name), ['XYZ101 - Introduction to Examples']);
+    assert.deepEqual(a.saved().map(s => s.name), ['Spring 2032', 'Summer 2031', 'Fall 2031', 'Spring 2031']);
+    assert.equal(a.saved()[1].courses.length, 2);
     a.q('.notification-undo').click();
     assert.deepEqual(a.saved(), existing);
 });
 
-test('a ticked semester with no ticked courses does not empty the existing one', async () => {
-    const a = await boot([S('Summer 2031', C('Mine'))]);
+test('importing again repairs an earlier import that counted everything', async () => {
+    const wrong = [
+        S('Fall 2031', code('XYZ301 - A', '3.00')),
+        S('Summer 2031', code('XYZ101 - B', '4.00'), code('XYZ201 - C', '')),
+        S('Spring 2031', code('XYZ101 - B', '2.00'), code('XYZ102 - D', '4.00'))
+    ];
+    const a = await boot(wrong);
+    assert.equal(a.q('#overall-cgpa').textContent, '3.25');
     await a.choose();
-    a.tick(a.qa('.sheet-semester-check')[1]);
-    a.tick(a.qa('.sheet-course-check')[2]);
+    assert.deepEqual(a.qa('.sheet-replace').map(x => x.checked), [true, true, true]);
     a.q('.sheet-add').click();
-    assert.deepEqual(N(a.saved())[0], ['Summer 2031', ['Mine']]);
+    assert.equal(a.q('#overall-cgpa').textContent, '3.67');
+    assert.deepEqual(N(a.saved()).map(([name]) => name), ['Fall 2031', 'Summer 2031', 'Spring 2031']);
+    a.q('.notification-undo').click();
+    assert.deepEqual(a.saved(), wrong);
+});
+
+test('nothing to add when every semester is kept', async () => {
+    const a = await boot([S('Spring 2031', C('A')), S('Summer 2031', C('B')), S('Fall 2031', C('C'))]);
+    await a.choose();
+    assert.ok(a.q('.sheet-add').disabled);
 });
 
 test('HTML in a title is inert', async () => {
