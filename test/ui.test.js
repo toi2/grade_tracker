@@ -89,7 +89,7 @@ test('corrupt storage is kept aside', async () => {
 });
 
 test('bad imports change nothing', async () => {
-    for (const bad of ['[{"name":"X"}]', '{}', 'oops', '[null]', '[{"name":"a","courses":[{"components":[3]}]}]', '{"version":3,"semesters":[]}']) {
+    for (const bad of ['[{"name":"X"}]', '{}', 'oops', '[null]', '[{"name":"a","courses":[{"components":[3]}]}]', '{"version":4,"semesters":[]}']) {
         const a = await boot([S('F', C('A'))]);
         const before = a.raw();
         await a.imp(bad);
@@ -293,7 +293,7 @@ test('component outOf: filled when migrating version 1, left blank in version 2'
 });
 
 test('newer version: message shown and storage never overwritten', async () => {
-    const newer = '{"version":3,"semesters":[]}';
+    const newer = '{"version":4,"semesters":[]}';
     const a = await boot(newer);
     assert.match(a.q('.notification.error.show').textContent, /newer version/);
     a.q('#add-semester-btn').click();

@@ -2,7 +2,7 @@
 // decides what to offer for import. No DOM access. The student's name and ID are never
 // read out: header lines are skipped and nothing from them is returned.
 
-import { compareSemesters, semesterSortValue } from './grades.js';
+import { CODE_PATTERN, compareSemesters, semesterSortValue } from './grades.js';
 
 export const SHEET_ERRORS = {
     'no-text': 'This PDF has no readable text. It may be a scan or a photo; use the original grade sheet PDF.',
@@ -78,7 +78,7 @@ const HEADING_REMNANT = /^(Credits|Earned|Grade|Points| )+$/i;
 // Page furniture, for pages that do not repeat the column headings
 const PAGE_HEADER = /^(BRAC University\b|Kha \d+|Merul Badda|GRADE SHEET$|(UN)?OFFICIAL COPY$|(UNDERGRADUATE|GRADUATE|POSTGRADUATE) PROGRAM\b|PROGRAM ?:)|\bStudent ?ID\b|^Name ?:/i;
 
-const COURSE_CODE = /^([A-Z]{2,4}[ -]?\d{3}[A-Z]?)(?![A-Za-z0-9])[ :]*(.*)$/;
+const COURSE_CODE = new RegExp(`^(${CODE_PATTERN})[ :]*(.*)$`);
 // Title, credits, grade, an optional mark such as (RT), then grade points if printed
 const COURSE_TAIL = /^(.*?) ?(?<![\w.])(\d{1,2}\.\d{1,2}) ([A-Z][+\-\u2212]?|[A-Z]{2,3})(?: ?(\([A-Z]{1,4}\)|\*+|#))?(?: (\d\.\d{1,2}|\d|[-\u2013\u2014]+|N\/A))?$/;
 export const LETTER_GRADE = /^([A-D][+-]?|F)$/;

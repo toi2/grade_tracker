@@ -3,12 +3,14 @@
 // except the value of the control the user just changed.
 
 import {
-    averageCGPA, compareSemesters, courseResult, formatCGPA, GRADE_SCALE, targetNeed, weightSummary
+    averageCGPA, compareSemesters, courseResult, formatCGPA, formatPoints, GRADE_SCALE, isDefaultScale, maxPoints,
+    retakeHints, targetNeed, toNumber, weightSummary
 } from './grades.js';
 import { createStore, exportText, parseData, NewerVersionError } from './store.js';
 import { GradeSheetError, mergeSemesters, parseGradeSheet, planImport } from './gradesheet.js';
 import { readPdfItems } from './pdf-read.js';
 import { openSheetDialog } from './sheet-dialog.js';
+import { openScaleDialog } from './scale-dialog.js';
 import { initConnectSync } from './connect-sync.js';
 import { initInsights } from './insights.js';
 
@@ -18,6 +20,12 @@ const CHART_COLORS = [
 ];
 
 const DEFAULT_TARGET = 'A-';
+
+// The target if the scale has that letter; otherwise A-, or else the third row
+const targetIn = (scale, target) => {
+    const letters = scale.map(row => row[1]);
+    return [target, DEFAULT_TARGET].find(letter => letters.includes(letter)) ?? letters[Math.min(2, letters.length - 1)];
+};
 
 // Which semesters are collapsed: cosmetic, so kept apart from the grades and never exported
 export const COLLAPSED_KEY = 'gradeTrackerCollapsed';
@@ -30,7 +38,7 @@ const short = (number) => String(Number(number.toFixed(2)));
 
 // One sentence for an answer from targetNeed
 const targetSentence = (answer, target) => {
-    const article = /^[AF]/.test(target) ? 'an' : 'a';
+    const article = /^[AEF]/i.test(target) ? 'an' : 'a';
     const grade = `${article} ${target}`;
     if (answer.status === 'weights') {
         const problem = answer.negative ? 'A weight is below 0.' : `Your weights add up to ${short(answer.totalWeight)}%.`;
@@ -116,6 +124,14 @@ const courseTemplate = (id) => `
     </div>
     <div class="course-move">${MOVE_CONTROLS}</div>
 
+    <div class="retake-row">
+        <label class="retake-label">
+            <input type="checkbox" class="retaken-input" aria-describedby="retake-note-${id}">
+            Retaken later (don't count)
+        </label>
+        <p id="retake-note-${id}" class="retake-note"></p>
+    </div>
+
     <div class="mode-toggle">
         <span class="mode-label">Detailed</span>
         <label class="switch">
@@ -149,9 +165,7 @@ const courseTemplate = (id) => `
 
         <div class="target-row mt-2">
             <label class="target-label" for="target-${id}">Target grade</label>
-            <select id="target-${id}" class="target-grade input-field text-xs rounded p-1">
-                ${GRADE_SCALE.map(([, letter]) => `<option value="${letter}">${letter}</option>`).join('')}
-            </select>
+            <select id="target-${id}" class="target-grade input-field text-xs rounded p-1"></select>
             <p class="target-result" aria-live="polite"></p>
         </div>
     </div>
@@ -160,8 +174,8 @@ const courseTemplate = (id) => `
         <div class="quick-add-panel">
             <div class="flex items-center space-x-2">
                 <label class="text-xs font-medium" for="cgpa-${id}">Enter Course CGPA:</label>
-                <input id="cgpa-${id}" type="number" step="0.01" min="0" max="4.0" inputmode="decimal" class="manual-cgpa-input input-field w-16 text-xs rounded p-1 text-center">
-                <span class="text-xs text-gray-400">/ 4.0</span>
+                <input id="cgpa-${id}" type="number" step="0.01" min="0" inputmode="decimal" class="manual-cgpa-input input-field w-16 text-xs rounded p-1 text-center">
+                <span class="quick-max text-xs text-gray-400"></span>
             </div>
             <p class="text-xs text-gray-400 mt-1.5">Use this for previous semesters where you already know your course CGPA</p>
         </div>
@@ -217,7 +231,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
 
     const store = createStore(storage);
     const updateInsights = initInsights({ window, storage, Chart });
-    const state = { semesters: [] };
+    const state = { semesters: [], scale: GRADE_SCALE };
     const elements = new Map(); // state id -> element
     let nextId = 0;
 
@@ -241,7 +255,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
 
     const newCourse = (data) => ({
         // The "Target grade" choice. Kept in memory only: the store does not save it.
-        target: DEFAULT_TARGET,
+        target: targetIn(state.scale, DEFAULT_TARGET),
+        retaken: false,
         ...data,
         id: newId('course'),
         // A loaded course always shows at least one row to type in
@@ -287,7 +302,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
 
     // Save, and report a failure without taking away an Undo button that is showing
     const save = () => {
-        const result = store.save(state.semesters);
+        const result = store.save(state.semesters, state.scale);
         if (!result.ok) {
             if (pendingUndo) {
                 const { label, onUndo } = pendingUndo;
@@ -301,7 +316,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
 
     // Save, then confirm an action that can be undone
     const saveAndOfferUndo = (label, onUndo) => {
-        const result = store.save(state.semesters);
+        const result = store.save(state.semesters, state.scale);
         showNotification(result.ok ? label : `${label}. ${result.message}`, result.ok, onUndo);
         pendingUndo.label = label;
     };
@@ -364,24 +379,40 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         });
     };
 
+    // Says on the card that it is not counted, or that it looks as if it was retaken
+    const showRetakeNotes = () => {
+        const hints = retakeHints(state.semesters, state.scale);
+        allCourses().forEach(course => {
+            const card = elements.get(course.id);
+            const hint = hints.get(course);
+            let text = '';
+            if (course.retaken) text = 'Not counted in your CGPA.';
+            else if (hint) text = `${hint.code} is also in ${hint.semester}. If you retook it, tick this so only the latest counts.`;
+            card.classList.toggle('not-counted', course.retaken);
+            const note = card.querySelector('.retake-note');
+            if (note.textContent !== text) note.textContent = text;
+        });
+    };
+
     const refreshTotals = () => {
         state.semesters.forEach(semester => {
-            elements.get(semester.id).querySelector('.semester-cgpa').textContent = formatCGPA(averageCGPA(semester.courses));
+            elements.get(semester.id).querySelector('.semester-cgpa').textContent = formatCGPA(averageCGPA(semester.courses, state.scale));
         });
-        byId('overall-cgpa').textContent = formatCGPA(averageCGPA(allCourses()));
-        updateInsights(state.semesters);
+        byId('overall-cgpa').textContent = formatCGPA(averageCGPA(allCourses(), state.scale));
+        showRetakeNotes();
+        updateInsights(state.semesters, state.scale);
     };
 
     const refreshTarget = (course) => {
         const result = elements.get(course.id).querySelector('.target-result');
-        const sentence = targetSentence(targetNeed(course, course.target), course.target);
+        const sentence = targetSentence(targetNeed(course, course.target, state.scale), course.target);
         // Only on change, so screen readers do not repeat it on every keystroke
         if (result.textContent !== sentence) result.textContent = sentence;
     };
 
     const refreshCourse = (course) => {
         const card = elements.get(course.id);
-        const { percent, letter, cgpa } = courseResult(course);
+        const { percent, letter, cgpa } = courseResult(course, state.scale);
         nameCourseButtons(course);
 
         if (course.mode === 'quick') {
@@ -393,7 +424,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const hasMarks = percent !== null;
         card.querySelector('.grade-display').textContent = hasMarks ? `${percent.toFixed(2)}%` : 'No marks yet';
         card.querySelector('.grade-display-letter').textContent = hasMarks ? letter : '';
-        card.querySelector('.grade-display-cgpa').textContent = hasMarks ? cgpa.toFixed(1) : '\u2013';
+        card.querySelector('.grade-display-cgpa').textContent = hasMarks ? formatPoints(cgpa) : '\u2013';
 
         const { totalWeight, categories } = weightSummary(course.components);
         const weightTotal = card.querySelector('.weight-total span');
@@ -414,6 +445,18 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         const card = elements.get(course.id);
         card.querySelector('.detailed-mode').classList.toggle('hidden', course.mode === 'quick');
         card.querySelector('.quick-add-mode').classList.toggle('hidden', course.mode !== 'quick');
+    };
+
+    // What on a card depends on the scale's letters and maximum
+    const showScale = (course) => {
+        const card = elements.get(course.id);
+        const select = card.querySelector('.target-grade');
+        // Letters are the user's own text, so no HTML
+        select.replaceChildren(...state.scale.map(([, letter]) => new window.Option(letter, letter)));
+        course.target = targetIn(state.scale, course.target);
+        select.value = course.target;
+        card.querySelector('.manual-cgpa-input').max = String(maxPoints(state.scale));
+        card.querySelector('.quick-max').textContent = `/ ${formatPoints(maxPoints(state.scale))}`;
     };
 
     // ---- Rendering ----
@@ -535,8 +578,9 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         card.querySelector('.bonus-marks-input').value = course.bonusMarks;
         card.querySelector('.manual-cgpa-input').value = course.manualCGPA;
         card.querySelector('.mode-toggle-input').checked = course.mode === 'quick';
-        card.querySelector('.target-grade').value = course.target;
+        card.querySelector('.retaken-input').checked = course.retaken;
         elements.set(course.id, card);
+        showScale(course);
         container.appendChild(card);
 
         const list = card.querySelector('.component-list');
@@ -626,12 +670,12 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     // ---- Import and export ----
 
     const exportData = () => {
-        if (state.semesters.length === 0) {
+        if (state.semesters.length === 0 && isDefaultScale(state.scale)) {
             showNotification('No data to export', false);
             return;
         }
         const link = document.createElement('a');
-        link.setAttribute('href', 'data:application/json;charset=utf-8,' + encodeURIComponent(exportText(state.semesters)));
+        link.setAttribute('href', 'data:application/json;charset=utf-8,' + encodeURIComponent(exportText(state.semesters, state.scale)));
         link.setAttribute('download', 'semester-data.json');
         link.click();
         showNotification('Data exported successfully');
@@ -653,14 +697,27 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
                 return;
             }
 
-            if (state.semesters.length > 0 && !window.confirm('Importing replaces all semesters currently in the tracker. Continue?')) {
+            const changesScale = JSON.stringify(imported.scale) !== JSON.stringify(state.scale);
+            const replaced = changesScale ? 'all semesters and the grading scale' : 'all semesters';
+            if (state.semesters.length > 0 && !window.confirm(`Importing replaces ${replaced} currently in the tracker. Continue?`)) {
                 return;
             }
 
-            const previous = state.semesters;
-            showSemesters(imported.map(newSemester));
-            saveAndOfferUndo('Data imported successfully', () => {
-                showSemesters(previous);
+            const previous = { semesters: state.semesters, scale: state.scale };
+            const show = ({ semesters, scale }) => {
+                state.scale = scale; // first, as the cards are drawn with it
+                showSemesters(semesters);
+            };
+            state.scale = imported.scale;
+            showSemesters(imported.semesters.map(newSemester));
+            let message = 'Data imported successfully';
+            if (changesScale) {
+                message += isDefaultScale(imported.scale)
+                    ? '. The grading scale is now the BRAC University one'
+                    : '. The grading scale is now the one in the file';
+            }
+            saveAndOfferUndo(message, () => {
+                show(previous);
                 save();
             });
         };
@@ -696,6 +753,30 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         } finally {
             readingSheet = false;
         }
+    };
+
+    // ---- Grading scale ----
+
+    // Put a scale on the cards in place, so search and collapsing are left as they are
+    const showNewScale = (scale, targets) => {
+        state.scale = scale;
+        allCourses().forEach(course => {
+            if (targets?.has(course)) course.target = targets.get(course);
+            showScale(course);
+            refreshCourse(course);
+        });
+        refreshTotals();
+    };
+
+    const changeScale = (scale) => {
+        if (JSON.stringify(scale) === JSON.stringify(state.scale)) return;
+        const previous = state.scale;
+        const targets = new Map(allCourses().map(course => [course, course.target]));
+        showNewScale(scale, null);
+        saveAndOfferUndo('Grading scale saved', () => {
+            showNewScale(previous, targets);
+            save();
+        });
     };
 
     // ---- Search ----
@@ -1162,6 +1243,12 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
             refreshTarget(course); // nothing to save
             return;
         }
+        if (e.target.classList.contains('retaken-input')) {
+            findCourse(e.target.closest('.course-card').dataset.courseId).retaken = e.target.checked;
+            refreshTotals();
+            save();
+            return;
+        }
         if (!e.target.classList.contains('mode-toggle-input')) return;
         const course = findCourse(e.target.closest('.course-card').dataset.courseId);
         course.mode = e.target.checked ? 'quick' : 'detailed';
@@ -1239,6 +1326,10 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
         updateDragState();
     });
 
+    byId('scale-btn').addEventListener('click', () => {
+        const quickPoints = allCourses().filter(course => course.mode === 'quick').map(course => toNumber(course.manualCGPA));
+        openScaleDialog(window, state.scale, quickPoints, changeScale);
+    });
     byId('export-btn').addEventListener('click', exportData);
     byId('import-btn').addEventListener('click', () => importFile.click());
     importFile.addEventListener('change', (e) => {
@@ -1277,6 +1368,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems }) => {
     // ---- Start ----
 
     const loaded = store.load();
+    state.scale = loaded.scale;
     const semesters = loaded.semesters.map(newSemester);
     loadCollapsed(semesters);
     showSemesters(semesters);

@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Interactive Grade Tracker</title>
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" type="image/png" href="./icons/favicon.png">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
     <!-- Order matters: the Tailwind file comes second, as the Tailwind CDN script used to add it -->
     <link rel="stylesheet" href="./styles.css">
     <link rel="stylesheet" href="./css/tailwind.min.css">
@@ -50,6 +54,7 @@
                     <span>Sort by Date</span>
                 </button>
                 <button id="collapse-all-btn" type="button" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow text-sm hidden">Collapse all</button>
+                <button id="scale-btn" type="button" class="btn-secondary font-medium py-1 px-2.5 rounded-lg shadow text-sm">Grading scale</button>
                 <button id="toggle-lock-btn" class="font-medium py-1 px-2.5 rounded-lg shadow flex items-center space-x-1.5 transition-colors duration-300 bg-indigo-600 text-white text-sm">
                     <i class="fas fa-lock lock-indicator text-xs" aria-hidden="true"></i>
                     <span>Rearrange</span>
