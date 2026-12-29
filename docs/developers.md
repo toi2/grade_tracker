@@ -54,4 +54,4 @@ The service worker is not used on `localhost` or `127.0.0.1`, so you never see s
 
 Opening `index.html` by double-clicking does not work; use `npm start`.
 
-It uses [Chart.js](https://www.chartjs.org/), [PDF.js](https://mozilla.github.io/pdf.js/), [Tailwind CSS](https://tailwindcss.com/) and [Font Awesome](https://fontawesome.com/) icons. The licences for the bundled libraries are in `vendor/`.
+It uses [Chart.js](https://www.chartjs.org/), [PDF.js](https://mozilla.github.io/pdf.js/), [Tailwind CSS](https://tailwindcss.com/) and [Font Awesome](https://fontawesome.com/) icons. These keep their own licences, which are in `vendor/`. The rest of the code is under the [MIT licence](../LICENSE).
