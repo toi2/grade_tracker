@@ -5,8 +5,9 @@ import { averageCGPA, formatCGPA, toNumber } from './grades.js';
 import { REASONS, toTrackerCourse } from './gradesheet.js';
 
 // onAdd receives [{ replaceIndex, semester: { name, courses } }]. Cancel and Escape
-// close the dialog without calling it.
-export const openSheetDialog = (window, plan, onAdd) => {
+// close the dialog without calling it. resultingCgpa, if given, takes the same list and returns
+// the CGPA the tracker would show after adding it, without changing anything.
+export const openSheetDialog = (window, plan, onAdd, resultingCgpa) => {
     const { document } = window;
 
     const make = (tag, className, text) => {
@@ -171,10 +172,34 @@ export const openSheetDialog = (window, plan, onAdd) => {
         else if (matches) message = `CGPA: ${formatCGPA(computed)}. It matches your sheet.`;
         else if (skippedAny) message = `Without the skipped courses the CGPA is ${formatCGPA(computed)}. Your sheet says ${formatCGPA(official)}.`;
         else message = `CGPA: ${formatCGPA(computed)}. Your sheet says ${formatCGPA(official)}, so check the courses.`;
-        check.textContent = message;
-        check.classList.toggle('weight-success', invalid === 0 && matches);
+        let green = invalid === 0 && matches;
         // A difference the student made on purpose is not an alarm
-        check.classList.toggle('weight-warning', invalid > 0 || (official !== null && !matches && !skippedAny));
+        const alarm = invalid > 0 || (official !== null && !matches && !skippedAny);
+
+        // The figures above are the sheet's alone. The tracker may hold more, or keep its own.
+        const resulting = invalid === 0 ? resultingCgpa?.(selection) : undefined;
+        if (resulting !== undefined && semesters.some(kept) && alarm) {
+            // The sheet does not add up by itself: that warning must not be lost
+            if (resulting !== null) message += ` Your tracker will show ${formatCGPA(resulting)}.`;
+        } else if (resulting !== undefined && semesters.some(kept)) {
+            green = resulting !== null && official !== null && formatCGPA(resulting) === formatCGPA(official);
+            // With nothing to add there is no "after adding"
+            const will = selection.length > 0 ? 'After adding, your CGPA will be' : 'Your CGPA will stay';
+            if (green) message = `CGPA: ${formatCGPA(resulting)}. It matches your sheet.`;
+            else {
+                message = resulting === null ? 'After adding, your tracker will have no CGPA yet.'
+                    : `${will} ${formatCGPA(resulting)}.`;
+                if (official !== null) message += ` Your sheet says ${formatCGPA(official)}.`;
+                if (official !== null && resulting !== null) {
+                    message += ' The difference can come from what you already have in the tracker.';
+                }
+            }
+        } else if (resulting !== undefined && resulting !== null && formatCGPA(resulting) !== formatCGPA(computed)) {
+            message += ` With your other semesters, your tracker will show ${formatCGPA(resulting)}.`;
+        }
+        check.textContent = message;
+        check.classList.toggle('weight-success', green);
+        check.classList.toggle('weight-warning', alarm);
         add.disabled = invalid > 0 || selection.length === 0;
     };
 
