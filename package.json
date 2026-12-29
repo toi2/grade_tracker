@@ -1,6 +1,7 @@
 {
   "name": "grade-tracker",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "test": "node --test",

@@ -91,3 +91,4 @@ Click **Menu**, then **Report a problem**. You need a free GitHub account. Repor
 
 - [Full guide](docs/guide.md): every feature, the grading scale and how grades are worked out
 - [For developers](docs/developers.md): how to run and change the code
+- [Licence](LICENSE): MIT, so anyone may use, copy and change the code for free, as long as they keep the licence notice
