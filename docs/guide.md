@@ -13,7 +13,7 @@ Every feature in detail. New here? Start with the [quick guide](../README.md); y
 1. Download your grade sheet PDF from Connect.
 2. Click **Import grades**, then **Import Grade Sheet**, and choose the PDF.
 3. Check the preview. Every course on the sheet is listed and will be added, and the tracker works out which ones count, so you do not need to change anything. To leave a course out, press **Skip** beside it (**Add back** undoes that).
-4. Look at the line at the bottom. It tells you whether the CGPA matches the one on your sheet.
+4. Look at the line at the bottom. It tells you whether the CGPA matches the one on your sheet. If you have other semesters, or keep one of your own, it also says what CGPA your tracker will show.
 5. Click **Add to tracker**. You can undo it for 8 seconds.
 
 **How importing decides what counts:**
@@ -193,7 +193,7 @@ The page lists your overall CGPA and the credits counted, then each semester's c
 
 ### Keep a backup
 
-Your grades are saved only in the browser you use. Clearing the browser's data deletes them.
+Your grades are saved only in the browser you use. Clearing the browser's data deletes them. After you make a change, the tracker may ask the browser not to clear them on its own (Firefox asks you first). Clearing by hand still deletes them, so keep a backup.
 
 - **Menu**, then **Export Data**, saves a backup file with your semesters, courses, which of them count, target grades and grading scale.
 - A reminder appears at the bottom if your grades changed and your last export was 30 days ago (or, if you never exported, 7 days after your first change). **Later** hides it for 7 days.

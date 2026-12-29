@@ -19,6 +19,7 @@ import { dueText, initDeadlines } from './deadlines.js';
 import { initWhatIf } from './whatif.js';
 import { openCopyDialog, initSharedLinks } from './share-dialog.js';
 import { initBackup } from './backup.js';
+import { initKeepStorage } from './keep-storage.js';
 import { initBoxes } from './boxes.js';
 import { initTheme, themeColor } from './theme.js';
 import { initPrint, letterFor } from './print.js';
@@ -367,6 +368,8 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
     // exportData is declared further down, so it is looked up when pressed
     const backup = initBackup({ window, storage, now, hasCourses: () => allCourses().length > 0, exportNow: () => exportData() });
 
+    const keepStorage = initKeepStorage({ window, storage, now, hasCourses: () => allCourses().length > 0 });
+
     // ---- Messages and saving ----
 
     // Show a message. If onUndo is given, the message includes an Undo button.
@@ -398,6 +401,7 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
     const persist = () => {
         const result = store.save(state.semesters, state.scale);
         backup.changed();
+        if (result.ok) keepStorage();
         return result;
     };
 
@@ -1084,6 +1088,17 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         reader.readAsText(file);
     };
 
+    // The one merge, for the real add and for the CGPA promised before it
+    const withPicked = (semesters, picked, toSemester) => mergeSemesters(semesters, picked.map(
+        ({ replaceIndex, semester }) => ({ replaceIndex, semester: toSemester(semester) })
+    ));
+
+    // newSemester is left out: it uses up ids, and the CGPA does not need them
+    const cgpaAfterAdding = (picked) => averageCGPA(
+        withPicked(state.semesters, picked, semester => semester).flatMap(semester => semester.courses),
+        state.scale
+    );
+
     // Read a grade sheet PDF, show what was found, and add what the user picks
     const importSheet = async (file) => {
         if (readingSheet) return;
@@ -1094,14 +1109,12 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
             notification.classList.remove('show');
             openSheetDialog(window, planImport(parsed, state.semesters), (picked) => {
                 const previous = state.semesters;
-                showSemesters(mergeSemesters(previous, picked.map(
-                    ({ replaceIndex, semester }) => ({ replaceIndex, semester: newSemester(semester) })
-                )));
+                showSemesters(withPicked(previous, picked, newSemester));
                 saveAndOfferUndo('Grade sheet imported', () => {
                     showSemesters(previous);
                     save();
                 });
-            });
+            }, cgpaAfterAdding);
         } catch (error) {
             const known = error instanceof GradeSheetError;
             // The name only: a PDF error could otherwise quote the file's contents
