@@ -1,11 +1,13 @@
-// Draws the app's icons into icons/, with no dependencies: three rising bars on indigo.
+// Draws the app's icons into icons/, with no dependencies: a progress ring with a tick, on black.
 // Run it only after changing the drawing, then `npm run build:sw`.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 
-const INDIGO = [79, 70, 229];
 const WHITE = [255, 255, 255];
-const AMBER = [251, 191, 36];
+const PURPLE = [129, 140, 248];
+const TRACK = [63, 63, 70]; // the part of the ring still to do
+const TOP = [39, 39, 42]; // the background goes from this, top left, to BOTTOM
+const BOTTOM = [9, 9, 11];
 
 const chunk = (type, data) => {
     const body = Buffer.concat([Buffer.from(type), data]);
@@ -23,14 +25,31 @@ const rounded = (x, y, left, top, right, bottom, radius) => {
     return x >= left && x <= right && y >= top && y <= bottom && dx * dx + dy * dy <= radius * radius;
 };
 
+// How far (x, y) is from the straight line between two points
+const fromLine = (x, y, [x1, y1], [x2, y2]) => {
+    const along = ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2);
+    const t = Math.min(1, Math.max(0, along));
+    return Math.hypot(x - x1 - t * (x2 - x1), y - y1 - t * (y2 - y1));
+};
+
+const RADIUS = 0.305;
+const HALF = 0.05; // half the ring's thickness
+const DONE = 0.8; // how much of the ring is filled, clockwise from the top
+const TICK = [[0.372, 0.509], [0.466, 0.603], [0.634, 0.418]];
+const END = [0.5 + RADIUS * Math.sin(2 * Math.PI * DONE), 0.5 - RADIUS * Math.cos(2 * Math.PI * DONE)];
+
 // The colour at a point, or null for a transparent corner
 const colourAt = (x, y, bleed) => {
     // The drawing stays within a circle of radius 0.4, the safe zone of a maskable icon
-    if (rounded(x, y, 0.23, 0.53, 0.37, 0.73, 0.03)) return WHITE;
-    if (rounded(x, y, 0.43, 0.43, 0.57, 0.73, 0.03)) return WHITE;
-    if (rounded(x, y, 0.63, 0.33, 0.77, 0.73, 0.03)) return WHITE;
-    if ((x - 0.3) ** 2 + (y - 0.33) ** 2 <= 0.065 ** 2) return AMBER;
-    return bleed || rounded(x, y, 0, 0, 1, 1, 0.2) ? INDIGO : null;
+    if (fromLine(x, y, TICK[0], TICK[1]) <= 0.044 || fromLine(x, y, TICK[1], TICK[2]) <= 0.044) return WHITE;
+    // The filled part has round ends
+    if (Math.hypot(x - 0.5, y - 0.5 + RADIUS) <= HALF || Math.hypot(x - END[0], y - END[1]) <= HALF) return PURPLE;
+    if (Math.abs(Math.hypot(x - 0.5, y - 0.5) - RADIUS) <= HALF) {
+        const turn = (Math.atan2(x - 0.5, 0.5 - y) / (2 * Math.PI) + 1) % 1;
+        return turn <= DONE ? PURPLE : TRACK;
+    }
+    if (!bleed && !rounded(x, y, 0, 0, 1, 1, 0.2)) return null;
+    return TOP.map((value, channel) => value + (BOTTOM[channel] - value) * (x + y) / 2);
 };
 
 const SAMPLES = 4; // per pixel, in each direction, to smooth the edges

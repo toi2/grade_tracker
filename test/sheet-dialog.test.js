@@ -223,8 +223,11 @@ test('a semester with typed marks or other courses is kept unless replacing is c
     // No Skip on courses that are not imported
     assert.deepEqual(skips(a).map(x => x.hidden), [false, false, true, true, false]);
     assert.ok(a.qa('.sheet-course')[2].classList.contains('sheet-kept'));
-    assert.match(a.q('.sheet-check').textContent, /3\.67\. It matches/);
+    const differs = 'After adding, your CGPA will be 2.75. Your sheet says 3.67. '
+        + 'The difference can come from what you already have in the tracker.';
+    assert.equal(check(a), differs);
     a.q('.sheet-add').click();
+    assert.equal(a.q('#overall-cgpa').textContent, '2.75');
     assert.deepEqual(N(a.saved()).slice(0, 2), N(existing));
     assert.equal(a.saved().length, 4);
 
@@ -239,7 +242,7 @@ test('a semester with typed marks or other courses is kept unless replacing is c
     };
     skips(a)[2].click();
     choose('.sheet-keep');
-    assert.match(check(a), /3\.67\. It matches/);
+    assert.equal(check(a), differs);
     choose('.sheet-replace');
     assert.equal(skips(a)[2].textContent, 'Add back');
     skips(a)[2].click();
@@ -305,4 +308,97 @@ test('failures show a message and leave data alone', async () => {
         assert.ok(!a.q('dialog'));
         assert.equal(a.raw(), before);
     }
+});
+
+const colours = a => ['weight-success', 'weight-warning'].map(name => a.q('.sheet-check').classList.contains(name));
+
+test('a kept semester with another CGPA: neither green nor alarm, and the promise comes true', async () => {
+    const a = await boot([S('Summer 2031', C('Mine', '1.00'))]);
+    await a.choose();
+    assert.equal(check(a), 'After adding, your CGPA will be 2.67. Your sheet says 3.67. '
+        + 'The difference can come from what you already have in the tracker.');
+    assert.deepEqual(colours(a), [false, false]);
+    // It follows the choice: replacing gives the sheet's figure
+    a.tick(a.q('.sheet-replace'));
+    assert.equal(check(a), 'CGPA: 3.67. It matches your sheet.');
+    assert.deepEqual(colours(a), [true, false]);
+    a.tick(a.q('.sheet-replace'));
+    a.q('.sheet-keep').click();
+    a.q('.sheet-keep').dispatchEvent(new a.w.Event('input', { bubbles: true }));
+    a.q('.sheet-add').click();
+    assert.equal(a.q('#overall-cgpa').textContent, '2.67');
+});
+
+test('a kept semester that gives the same CGPA stays green', async () => {
+    const a = await boot([S('Summer 2031', C('Mine', '4.00'))]);
+    await a.choose();
+    assert.ok(a.q('.sheet-keep').checked);
+    assert.equal(check(a), 'CGPA: 3.67. It matches your sheet.');
+    assert.deepEqual(colours(a), [true, false]);
+    a.q('.sheet-add').click();
+    assert.equal(a.q('#overall-cgpa').textContent, '3.67');
+});
+
+test('semesters that are not on the sheet: what the tracker will show is added, colour unchanged', async () => {
+    const a = await boot([S('Spring 2032', C('Current'))]);
+    await a.choose();
+    assert.equal(check(a), 'CGPA: 3.67. It matches your sheet. With your other semesters, your tracker will show 3.25.');
+    assert.deepEqual(colours(a), [true, false]);
+    skips(a)[1].click();
+    assert.equal(check(a), 'Without the skipped courses the CGPA is 3.50. Your sheet says 3.67. '
+        + 'With your other semesters, your tracker will show 3.00.');
+    assert.deepEqual(colours(a), [false, false]);
+    a.q('.sheet-add').click();
+    assert.equal(a.q('#overall-cgpa').textContent, '3.00');
+});
+
+test('a kept semester when the sheet CGPA cannot be read, or nothing has a CGPA', async () => {
+    const a = await boot([S('Summer 2031', C('Mine', '1.00'))], { lines: SHEET.slice(0, -1) });
+    await a.choose();
+    assert.equal(check(a), 'After adding, your CGPA will be 2.67.');
+    assert.deepEqual(colours(a), [false, false]);
+
+    const b = await boot([S('Spring 2031', C('Mine', ''))], { lines: SHEET.slice(0, 3) });
+    await b.choose();
+    assert.equal(check(b), 'After adding, your tracker will have no CGPA yet.');
+    assert.ok(b.q('.sheet-add').disabled);
+});
+
+test('nothing to add: the CGPA is said to stay', async () => {
+    const a = await boot([S('Spring 2031', C('A')), S('Summer 2031', C('B')), S('Fall 2031', C('C'))]);
+    await a.choose();
+    assert.match(check(a), /^Your CGPA will stay 2\.00\. Your sheet says 3\.67\./);
+});
+
+test('working out the CGPA beforehand changes nothing', async () => {
+    const existing = [S('Spring 2032', C('Current')), S('Summer 2031', C('Mine'))];
+    const ids = a => a.qa('[id^="semester-"], [id^="course-body-"]').map(x => x.id);
+    const quiet = await boot(existing);
+    await quiet.choose();
+    quiet.q('.sheet-add').click();
+
+    const a = await boot(existing);
+    const raw = a.raw();
+    const page = a.q('#semesters-container').innerHTML;
+    await a.choose();
+    for (let i = 0; i < 3; i++) {
+        skips(a)[0].click();
+        skips(a)[0].click();
+    }
+    assert.equal(a.raw(), raw);
+    assert.equal(a.q('#semesters-container').innerHTML, page);
+    assert.equal(a.q('#overall-cgpa').textContent, '2.00');
+    a.q('.sheet-add').click();
+    // Previews use up no ids
+    assert.deepEqual(ids(a), ids(quiet));
+});
+
+test('a kept semester does not hide the warning about a sheet that does not add up', async () => {
+    const wrong = [...SHEET.slice(0, -1), SHEET.at(-1).replace('3.67', '3.90')];
+    const a = await boot([S('Summer 2031', C('Mine', '1.00'))], { lines: wrong });
+    await a.choose();
+    assert.equal(check(a), 'CGPA: 3.67. Your sheet says 3.90, so check the courses. Your tracker will show 2.67.');
+    assert.deepEqual(colours(a), [false, true]);
+    a.q('.sheet-add').click();
+    assert.equal(a.q('#overall-cgpa').textContent, '2.67');
 });

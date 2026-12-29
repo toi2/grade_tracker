@@ -3,15 +3,15 @@
 // served file, run it, or visitors keep the old copy.
 
 // build:sw start
-const CACHE = 'grade-tracker-shell-00a28ec9377aa95d';
+const CACHE = 'grade-tracker-shell-52e635967f31e214';
 const FILES = {
     'css/tailwind.min.css': 'sha256-Px1gf9obCA7Jiy4fIMtjslOJmxjQ10qVC3hR1IbkJKM=',
-    'icons/apple-touch-icon.png': 'sha256-gpQRZUQRjx+Ukf6IGcnC4veqV7BXKwjOjoZmgMTDRw8=',
-    'icons/favicon.png': 'sha256-33qsN+gEbpuAbb1NqkK3Pqz0zkMq6jT5zh94PyA2Ztc=',
-    'icons/icon-192.png': 'sha256-d8zrdR7jsaZlZ0nYWewBdBk98nxZOMn9FN8j6HWY7Jk=',
-    'icons/icon-512.png': 'sha256-KaS1lUQer8CXWcphOR06CQLz6eobDgOLxo33TgB7tHg=',
-    'icons/maskable-512.png': 'sha256-LlJM2wWiM99RT1bZKopvIogBp7OtiKwhl/CItA+UeK8=',
-    'index.html': 'sha256-MNlIlgggYImZSCOV1DId+3Ho7oIqKqPm6h9Ooc0h9aQ=',
+    'icons/apple-touch-icon.png': 'sha256-ei7w9Pw2Rhkro6ztowqnos+d8uJsy7eCMGWZiPUH1Q0=',
+    'icons/favicon.png': 'sha256-go+LP6wOY7CHo1JALeLNpzmqLdKG4REMaMjcNj6eCNg=',
+    'icons/icon-192.png': 'sha256-vYOZ/v95OMbjobibgEI5jaZhhhRgBBUZ1lNkoP1BZLs=',
+    'icons/icon-512.png': 'sha256-7Q3/2nosUPhGLnAoQR7HH52Xsz2ycKYhLKY+5RfdeMY=',
+    'icons/maskable-512.png': 'sha256-y5M3jq2/lmx5CTkZBfXbS9z1Ke1O23E5ff5Xgt3Mwig=',
+    'index.html': 'sha256-QIErEee786EzQa1Z9/qTd8axVv6Y+2W7Hq6jHJB54R0=',
     'js/backup.js': 'sha256-aatdOOYkyUsc9KO9dwSZGMTUz7dLLbncAX42uVZNko8=',
     'js/bar.js': 'sha256-U+VynnWqfnuSw5reXPCUXX79821GDL8PknZYFi+dvJs=',
     'js/boxes.js': 'sha256-bH+UnE4/gyPwnDqSz2F5FlnJrFj+Qdqqc9Dz7Cd2f14=',
@@ -21,6 +21,7 @@ const FILES = {
     'js/grades.js': 'sha256-magj0K2vSoAU5/bQj3/SZtgnCVO8payqVCMBtpeTiGU=',
     'js/gradesheet.js': 'sha256-YcTmnVzzZv26rpyoj8faXhe5Qbzp5eHs8Ha20ltuMNw=',
     'js/insights.js': 'sha256-rHUkl2vI/+Bzt6zz50RkHaiAnxWmGC6Cy/JL6UKjj7Q=',
+    'js/keep-storage.js': 'sha256-qewQMwdyVn+hfE5/iNBLWGhbtSE/mOl8xN392fwO0X8=',
     'js/main.js': 'sha256-Mt0PUbzCP0RZj9F45McMuX6LUj6Arj35N3Cv7bBZo6I=',
     'js/menu.js': 'sha256-YFM/tQDLaRr+QJzt4MRs7ZTuoXuYaNhDJldXabOu0h8=',
     'js/offline.js': 'sha256-GShRaeRvpkbcsDCMnUnCsrIzLRzzgf10551eckGbfb8=',
@@ -33,10 +34,10 @@ const FILES = {
     'js/scale-dialog.js': 'sha256-p5mIGkN8y9fdWhNjzgUgbuIF60GMB4lw91vOwi0jhfE=',
     'js/share-dialog.js': 'sha256-Q7bdLdh7zVmJwj3IXyDWpkB2LhTFgx7VjUed9qjBZCk=',
     'js/share.js': 'sha256-jH4bHqdhE4vucklyy2bH8yXvWDAZT49GW33lU72ONks=',
-    'js/sheet-dialog.js': 'sha256-kfxgRocsPtJ2xOxT/UCEfdnBFcGP4Zy6fF2Rplj/we8=',
+    'js/sheet-dialog.js': 'sha256-tAQWw4n4SxCKv/9/D+ssvPaWUI0yPQiSmZpcz7OiS34=',
     'js/store.js': 'sha256-kda1Jd7Q+NTpPA9EomnP19c35wR3C2D5vZ6GqhwYn1w=',
     'js/theme.js': 'sha256-SoqoZrplFihWq07GzHxgB8adpzQOv+3eI441HNTzop8=',
-    'js/ui.js': 'sha256-gKZfn3Ad1iOssbLa6eKj3xtiqvWnBUZxOUtSs8jq6fo=',
+    'js/ui.js': 'sha256-+w+K14xkqiJR+a84OZbsC8hHbe2dznompKBDIZxip60=',
     'js/whatif.js': 'sha256-cPOVfhompW1sAI+j5G+6LnfJXigQATlzAuS1m21k4OQ=',
     'manifest.webmanifest': 'sha256-BOSalmadQGADzwtDmdlyBLEdGHUKDoZ7W3BasEdRwEA=',
     'styles.css': 'sha256-ksQx1eRZU3pZDDYxfuRKE9T6mDwH0dbrWmmThhTP3IY=',
