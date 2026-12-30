@@ -1,8 +1,9 @@
 // The help shown when "Sync from Connect" gets no answer from the add-on: how to get the
-// grade sheet by hand, and where to find the add-on.
+// grade sheet by hand, and where to get the add-on.
 
 const CONNECT_URL = 'https://connect.bracu.ac.bd/student/grade-sheet';
-// Point this at the store page if the add-on is ever published in one
+export const FIREFOX_ADDON_URL = 'https://addons.mozilla.org/firefox/addon/grade-tracker-sync-for-bracu/';
+// Chrome and Brave have no store page, so they get the steps for loading it by hand
 export const ADDON_INSTALL_URL = 'https://github.com/toi2/grade_tracker/blob/main/extension/README.md#install';
 
 // importSheet is called straight from the button's click, so it may open a file picker.
@@ -50,7 +51,8 @@ export const openConnectHelp = ({ window, opener, importSheet }) => {
     addon.append(
         make('h3', 'help-heading', 'With the browser add-on'),
         make('p', '', 'The optional add-on for computers saves you the download step. Reload this page after installing it.'),
-        link('help-install', 'How to install the add-on', ADDON_INSTALL_URL)
+        link('help-install', 'Install in Firefox', FIREFOX_ADDON_URL),
+        link('help-install', 'Set up in Chrome or Brave', ADDON_INSTALL_URL)
     );
 
     const body = make('div', 'sheet-body');

@@ -79,7 +79,7 @@ Press **Undo** in the message that appears. You have 8 seconds.
 Yes, and it works without internet once you have opened it. On Android, open the browser menu and tap **Add to Home screen**. On iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**. The iPhone app starts empty, so bring your grades over with a [backup](#4-save-a-backup).
 
 **Can it get the PDF from Connect for me?**
-Yes, on a computer, with an [optional add-on](extension/README.md). It takes some setting up, so downloading the PDF yourself is easier for most people.
+Yes, on a computer, with an [optional add-on](extension/README.md). In Firefox, [install it from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/grade-tracker-sync-for-bracu/). In Chrome or Brave it takes [some setting up](extension/README.md#install), so downloading the PDF yourself is easier for most people.
 
 **Is it official?**
 No. It is a student project, not a BRAC University service. Your official grade sheet is always the correct record.

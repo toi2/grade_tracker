@@ -3,7 +3,7 @@
 // served file, run it, or visitors keep the old copy.
 
 // build:sw start
-const CACHE = 'grade-tracker-shell-52e635967f31e214';
+const CACHE = 'grade-tracker-shell-1248e811ee291bf6';
 const FILES = {
     'css/tailwind.min.css': 'sha256-Px1gf9obCA7Jiy4fIMtjslOJmxjQ10qVC3hR1IbkJKM=',
     'icons/apple-touch-icon.png': 'sha256-ei7w9Pw2Rhkro6ztowqnos+d8uJsy7eCMGWZiPUH1Q0=',
@@ -15,7 +15,7 @@ const FILES = {
     'js/backup.js': 'sha256-aatdOOYkyUsc9KO9dwSZGMTUz7dLLbncAX42uVZNko8=',
     'js/bar.js': 'sha256-U+VynnWqfnuSw5reXPCUXX79821GDL8PknZYFi+dvJs=',
     'js/boxes.js': 'sha256-bH+UnE4/gyPwnDqSz2F5FlnJrFj+Qdqqc9Dz7Cd2f14=',
-    'js/connect-help.js': 'sha256-Mn7AzLW5ynIlIwXGsc+V4WLeYjaFr2nOpmP4DIVBlc8=',
+    'js/connect-help.js': 'sha256-dGk9pWmbrmCsYQWZLbnexZvDSLPzFwJDERl6ozf03TM=',
     'js/connect-sync.js': 'sha256-gMyZ7R8P5ZdbT+YJvhr1b62bwhB+Q21/VvSiEd3ZO74=',
     'js/deadlines.js': 'sha256-PVBuS+FeHmee7QNKBiiV4fbwR4aUixq76i5+1if0aU0=',
     'js/grades.js': 'sha256-magj0K2vSoAU5/bQj3/SZtgnCVO8payqVCMBtpeTiGU=',
@@ -40,7 +40,7 @@ const FILES = {
     'js/ui.js': 'sha256-+w+K14xkqiJR+a84OZbsC8hHbe2dznompKBDIZxip60=',
     'js/whatif.js': 'sha256-cPOVfhompW1sAI+j5G+6LnfJXigQATlzAuS1m21k4OQ=',
     'manifest.webmanifest': 'sha256-BOSalmadQGADzwtDmdlyBLEdGHUKDoZ7W3BasEdRwEA=',
-    'styles.css': 'sha256-ksQx1eRZU3pZDDYxfuRKE9T6mDwH0dbrWmmThhTP3IY=',
+    'styles.css': 'sha256-K3MDKr74aXw8ijH5wU+4x0CFcS4mbnssNf+wpvbuclY=',
     'vendor/chart.umd.min.js': 'sha256-NytI59TYiSW2IJFQ5giWZPb6hmW93yZdmZZJjE2fHy8=',
     'vendor/pdfjs/pdf.min.mjs': 'sha256-UirSyDvIoAEOfwzGDQiSt3yNK/LJcC3BIogxHZQnD0I=',
     'vendor/pdfjs/pdf.worker.min.mjs': 'sha256-tMg1Pe0NiNLiAJV0op604MP/fpQuzfUe9fcVZqlmfzE='
