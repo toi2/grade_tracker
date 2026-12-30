@@ -1126,6 +1126,11 @@ input.switch:focus-visible {
     margin: 16px 0;
     padding-top: 12px;
 }
+.help-addon a {
+    display: block;
+    width: fit-content;
+    padding-block: 6px;
+}
 /* CGPA planner and trend */
 .insights {
     display: grid;

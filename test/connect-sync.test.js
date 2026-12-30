@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { initApp } from '../js/ui.js';
-import { ADDON_INSTALL_URL } from '../js/connect-help.js';
+import { ADDON_INSTALL_URL, FIREFOX_ADDON_URL } from '../js/connect-help.js';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const wait = (ms = 10) => new Promise(r => setTimeout(r, ms));
@@ -53,6 +53,7 @@ test('without the add-on the button explains what is needed', async () => {
     assert.deepEqual(a.qa('.help-steps li').map(x => x.textContent),
         ['Open Connect and sign in.', 'Download your grade sheet PDF.', 'Come back here and choose the PDF.']);
     assert.match(dialog.textContent, /optional add-on for computers saves you the download step\. Reload this page after installing it\./);
+    assert.deepEqual(a.qa('.help-install').map(x => x.textContent), ['Install in Firefox', 'Set up in Chrome or Brave']);
     assert.match(dialog.textContent, /read on this device and never uploaded/);
     assert.equal(a.w.document.activeElement, a.q('.help-import'));
     assert.ok(!a.q('#notification').classList.contains('show'));
@@ -60,9 +61,11 @@ test('without the add-on the button explains what is needed', async () => {
 
 test('the help links open in a new tab', async () => {
     const a = await unanswered();
+    assert.equal(FIREFOX_ADDON_URL, 'https://addons.mozilla.org/firefox/addon/grade-tracker-sync-for-bracu/');
     assert.equal(ADDON_INSTALL_URL, 'https://github.com/toi2/grade_tracker/blob/main/extension/README.md#install');
     assert.deepEqual(a.qa('.help-dialog a').map(x => [x.getAttribute('href'), x.target, x.rel]), [
         ['https://connect.bracu.ac.bd/student/grade-sheet', '_blank', 'noopener noreferrer'],
+        [FIREFOX_ADDON_URL, '_blank', 'noopener noreferrer'],
         [ADDON_INSTALL_URL, '_blank', 'noopener noreferrer']
     ]);
 });

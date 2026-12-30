@@ -1,6 +1,6 @@
 # Grade Tracker Sync for BRACU Connect (unofficial)
 
-An optional browser add-on for the [Grade Tracker](https://toi2.github.io/grade_tracker/). It saves you downloading your grade sheet PDF and choosing it by hand. It is a student project, not a BRAC University product, and it is not in any browser's add-on store. In Firefox it is listed as "Grade Tracker Sync for BRACU (unofficial)", because Firefox limits the length of names.
+An optional browser add-on for the [Grade Tracker](https://toi2.github.io/grade_tracker/). It saves you downloading your grade sheet PDF and choosing it by hand. It is a student project, not a BRAC University product. Firefox users can get it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/grade-tracker-sync-for-bracu/), where it is called "Grade Tracker Sync for BRACU". It is not in the Chrome Web Store, so Chrome and Brave users load it by hand.
 
 ## What it does
 
@@ -33,24 +33,23 @@ One technical detail: on a Connect page that has just loaded, if the grade sheet
 
 ## Install
 
-First build it (needs [Node.js](https://nodejs.org/) 22.2 or newer; nothing else to install):
+### Firefox (128 or newer, on a computer)
+
+1. Open [Grade Tracker Sync for BRACU](https://addons.mozilla.org/firefox/addon/grade-tracker-sync-for-bracu/) on Firefox Add-ons.
+2. Click **Add to Firefox** and accept.
+3. Reload the tracker.
+
+If nothing happens on Connect, open `about:addons`, choose the add-on and check under **Permissions** that both sites are allowed.
+
+### Chrome (111 or newer) and Brave
+
+These need the add-on built and loaded by hand. First download this project (on [GitHub](https://github.com/toi2/grade_tracker), **Code**, then **Download ZIP**, and unzip it). Then, in the project folder, build it (needs [Node.js](https://nodejs.org/) 22.2 or newer; nothing else to install):
 
 ```
 npm run build:extension
 ```
 
-This makes `dist/firefox` and `dist/chrome`, with a zip of each.
-
-### Firefox (128 or newer)
-
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on**.
-3. Choose `dist/firefox/manifest.json`.
-4. Reload the tracker.
-
-A temporary add-on is removed when Firefox closes; load it again next time. If nothing happens on Connect, open `about:addons`, choose the add-on and check under **Permissions** that both sites are allowed.
-
-### Chrome (111 or newer)
+This makes `dist/chrome` and `dist/firefox`, with a zip of each. In Chrome:
 
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode**.
@@ -62,6 +61,16 @@ Brave works the same way, from `brave://extensions`. The add-on has been used wi
 ## Developing
 
 `dist/firefox-dev` and `dist/chrome-dev` also work with a tracker started by `npm start` (`http://localhost:8000` or `http://127.0.0.1:8000`). Do not give these to anyone else.
+
+To try your own build in Firefox:
+
+1. Run `npm run build:extension`.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click **Load Temporary Add-on**.
+4. Choose `dist/firefox/manifest.json` (or the one in `dist/firefox-dev`).
+5. Reload the tracker.
+
+A temporary add-on is removed when Firefox closes; load it again next time.
 
 The scripts in this folder cannot be loaded as they are: the build writes the trusted addresses into them.
 

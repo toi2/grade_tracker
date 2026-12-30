@@ -27,7 +27,7 @@ Every feature in detail. New here? Start with the [quick guide](../README.md); y
 
 **With Sync from Connect (optional add-on, for computers):**
 
-1. Install the add-on, following [extension/README.md](../extension/README.md). It is not in any browser's add-on store.
+1. Install the add-on. In Firefox (128 or newer), get it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/grade-tracker-sync-for-bracu/). Chrome and Brave users load it by hand, following [extension/README.md](../extension/README.md#install), as it is not in the Chrome Web Store. Then reload the tracker.
 2. Click **Import grades**, then **Sync from Connect**. Connect opens in a new tab.
 3. Sign in there if asked, then open your grade sheet.
 4. You are brought back to the tracker with the same preview as above. Nothing is added until you click **Add to tracker**.

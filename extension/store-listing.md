@@ -24,7 +24,7 @@ Fill in your past semesters in the free Grade Tracker without downloading your g
 
 How it works:
 
-1. Open https://toi2.github.io/grade_tracker/ and click "Sync from Connect".
+1. Open https://toi2.github.io/grade_tracker/, click "Import grades", then "Sync from Connect".
 2. Sign in on BRACU Connect's own page if asked, then open your grade sheet.
 3. Your semesters appear in a preview in the tracker. Nothing is added until you confirm.
 
