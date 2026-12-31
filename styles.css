@@ -988,6 +988,64 @@ html:has(.courses-container.packed) {
     opacity: 0.5;
     cursor: not-allowed;
 }
+/* Import from PreConnect, on top of the preview's dialog styles */
+.preconnect-steps {
+    margin-bottom: 12px;
+    padding-left: 20px;
+    list-style: decimal;
+    font-size: 13px;
+}
+.preconnect-choose, .preconnect-read {
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 8px;
+    padding: 8px 14px;
+}
+.preconnect-choose {
+    width: 100%;
+}
+.preconnect-choose:disabled {
+    opacity: 0.5;
+}
+.preconnect-field {
+    display: block;
+    margin-top: 12px;
+    font-size: 13px;
+}
+.preconnect-code {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    padding: 6px;
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 16px; /* smaller makes iPhones zoom in */
+    word-break: break-all;
+}
+.preconnect-status {
+    margin-top: 8px;
+    font-size: 13px;
+}
+.preconnect-error {
+    color: var(--bad);
+}
+.preconnect-course {
+    grid-template-columns: minmax(0, 1fr);
+}
+.preconnect-course > * {
+    grid-column: 1;
+    overflow-wrap: anywhere;
+}
+.preconnect-pick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.preconnect-box {
+    flex: none;
+    width: 18px;
+    height: 18px;
+}
 /* Grading scale editor, also on the preview's dialog styles */
 .scale-row {
     display: flex;

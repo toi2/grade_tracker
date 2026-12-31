@@ -34,6 +34,22 @@ Every feature in detail. New here? Start with the [quick guide](../README.md); y
 
 If the add-on is not found, **Sync from Connect** opens a short guide to downloading the PDF yourself and choosing it there.
 
+**From the PreConnect app** (for this semester's marks):
+
+This needs a PreConnect version that has the **Grade Tracker** code, which is not released yet.
+
+1. In PreConnect, open the Grade Tracker code. Not the **Backup** one: that is locked to your account and the tracker cannot read it.
+2. Save or screenshot its QR picture, or copy the code.
+3. In the tracker, click **Import grades**, then **Import from PreConnect**.
+4. Choose the picture, or paste the code and click **Read code**.
+5. Check the preview, untick anything you do not want, and click **Add to tracker**. You can undo it for 8 seconds.
+
+Unlike **Import Data**, this only adds. It finds the semester by its name and each course by its course code, adds what is missing and updates the rest. Other semesters and courses, your settings and your grading scale stay as they are.
+
+- A course that has marks is listed as being replaced, with what changes. Where the code has no score, weight or due date for an item with the same name, yours stays. Your course name and **Count in CGPA** switch always stay.
+- A course is left unticked if it would remove a score you typed, or replace grade points with marks.
+- The picture and code are read on your device.
+
 **By hand:**
 
 1. Click **Add New Semester** and type its name, such as `Spring 2026`.
@@ -156,7 +172,7 @@ Three buttons at the top:
 
 | Button | What it does |
 |---|---|
-| **Import grades** | **Import Grade Sheet** (your grade sheet PDF), **Sync from Connect** (fetches that PDF, with the add-on) or **Import Data** (a [backup](#keep-a-backup)) |
+| **Import grades** | **Import Grade Sheet** (your grade sheet PDF), **Sync from Connect** (fetches that PDF, with the add-on), **Import from PreConnect** (a QR picture or code) or **Import Data** (a [backup](#keep-a-backup)) |
 | **What-if** | Tries out [other grades](#what-if-grades). Shown once you have a course |
 | **Menu** | Everything below |
 

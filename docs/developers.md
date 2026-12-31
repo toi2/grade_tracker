@@ -38,6 +38,9 @@ The service worker is not used on `localhost` or `127.0.0.1`, so you never see s
 | `js/gradesheet.js` | Reads semesters and courses from grade sheet text |
 | `js/pdf-read.js` | Gets the text out of a PDF |
 | `js/sheet-dialog.js` | The import preview |
+| `js/preconnect.js` | Reads a PreConnect code and works out what adding it changes |
+| `js/preconnect-dialog.js` | The Import from PreConnect dialog and its preview |
+| `js/qr-read.js` | Gets the code out of a QR picture |
 | `js/scale-dialog.js` | The grading scale editor |
 | `js/connect-sync.js` | The Sync from Connect button |
 | `js/connect-help.js` | The help shown when the add-on is not found |
@@ -52,6 +55,16 @@ The service worker is not used on `localhost` or `127.0.0.1`, so you never see s
 | `scripts/build-sw.mjs` | Writes the file list into `sw.js` |
 | `scripts/build-icons.mjs` | Draws the icons |
 
+## The PreConnect code
+
+`GT1.` followed by base64url (no padding) of gzipped UTF-8 JSON in the export's own shape (`{"version":2..4,"semesters":[…]}`). `js/preconnect.js` limits its size (200,000 characters, 1 MB decompressed, 40 semesters, 200 courses) and passes it through `parseData`. A grading scale in it is ignored.
+
+Importing only adds. Semesters are matched by name (ignoring case and spaces), courses by course code, or by name where there is no code. In a matched course the code's figures win, but whatever it leaves blank stays: scores, out of, weights, categories and due dates of components with the same name, bonus marks, target and best-of. The course's name and **Count in CGPA** are always kept. A course with no components in the code keeps its own. A course is unticked in the preview if ticking it would remove a typed score or replace typed grade points with marks.
+
+PreConnect is a separate GPL project: none of its code belongs here.
+
+`vendor/qr/` holds unchanged copies of `decode.js`, `index.js` and `LICENSE-MIT` (as `LICENSE`) from the `qr` package pinned in `package.json`; a test checks this.
+
 Opening `index.html` by double-clicking does not work; use `npm start`.
 
-It uses [Chart.js](https://www.chartjs.org/), [PDF.js](https://mozilla.github.io/pdf.js/), [Tailwind CSS](https://tailwindcss.com/) and [Font Awesome](https://fontawesome.com/) icons. These keep their own licences, which are in `vendor/`. The rest of the code is under the [MIT licence](../LICENSE).
+It uses [Chart.js](https://www.chartjs.org/), [PDF.js](https://mozilla.github.io/pdf.js/), [qr](https://github.com/paulmillr/qr) (used under its MIT licence option), [Tailwind CSS](https://tailwindcss.com/) and [Font Awesome](https://fontawesome.com/) icons. These keep their own licences, which are in `vendor/`. The rest of the code is under the [MIT licence](../LICENSE).

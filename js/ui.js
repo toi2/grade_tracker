@@ -11,6 +11,8 @@ import { createStore, exportText, parseData, NewerVersionError } from './store.j
 import { GradeSheetError, mergeSemesters, parseGradeSheet, planImport } from './gradesheet.js';
 import { readPdfItems } from './pdf-read.js';
 import { openSheetDialog } from './sheet-dialog.js';
+import { openPreconnectDialog } from './preconnect-dialog.js';
+import { applyPreconnect } from './preconnect.js';
 import { openScaleDialog } from './scale-dialog.js';
 import { initConnectSync } from './connect-sync.js';
 import { initInsights } from './insights.js';
@@ -288,7 +290,7 @@ const COMPONENT_FIELDS = {
     'component-due': 'due'
 };
 
-export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = () => new Date() }) => {
+export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, readQr, now = () => new Date() }) => {
     const { document } = window;
     const byId = (id) => document.getElementById(id);
 
@@ -1126,6 +1128,17 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         }
     };
 
+    // Add what was ticked in the PreConnect preview. Untouched courses stay the same objects,
+    // so undoing is showing the old list again.
+    const addFromPreconnect = (plan, isTicked) => {
+        const previous = state.semesters;
+        showSemesters(applyPreconnect(previous, plan, isTicked, newCourse, newSemester));
+        saveAndOfferUndo('Imported from PreConnect', () => {
+            showSemesters(previous);
+            save();
+        });
+    };
+
     // ---- Grading scale ----
 
     // Put a scale on the cards in place, so search and collapsing are left as they are
@@ -1940,6 +1953,10 @@ export const initApp = ({ window, storage, Chart, readPdf = readPdfItems, now = 
         importSheet(file);
         e.target.value = ''; // so the same file can be chosen again
     });
+
+    byId('import-preconnect-btn').addEventListener('click', () => openPreconnectDialog(window, {
+        current: () => state, onAdd: addFromPreconnect, opener: byId('import-menu-btn'), readQr
+    }));
 
     initConnectSync({ window, button: byId('connect-sync-btn'), opener: byId('import-menu-btn'), importFile: importSheet, chooseSheet: () => sheetFile.click(), notify: showNotification });
 

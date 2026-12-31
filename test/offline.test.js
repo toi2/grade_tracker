@@ -46,7 +46,7 @@ const reachable = () => {
 test('everything the page needs is kept offline, including the lazily loaded PDF reader', () => {
     const files = precacheFiles();
     const needed = reachable();
-    for (const path of ['js/pdf-read.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'styles.css']) {
+    for (const path of ['js/pdf-read.js', 'js/qr-read.js', 'vendor/qr/decode.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'styles.css']) {
         assert.ok(needed.includes(path), `the walk did not find ${path}`);
     }
     for (const path of needed) {

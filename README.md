@@ -22,6 +22,8 @@ You only need your grade sheet PDF. There is nothing to type.
 
 All your courses are added. If you took a course again, only the latest attempt counts, and the tracker sorts that out for you. To leave a course out, press **Skip** beside it.
 
+**Use the PreConnect app?** Click **Import grades**, then **Import from PreConnect**, and choose its QR picture or paste its code. It only adds to what you have, after showing you a preview. This needs a PreConnect version with the Grade Tracker code, which is not released yet ([more](docs/guide.md#past-semesters)).
+
 **No PDF?** Click **Add New Semester**, then **Add Course**. Type the course name and credits, press **I already know my grade** and enter your grade points, such as `3.7`.
 
 ## 2. Track this semester

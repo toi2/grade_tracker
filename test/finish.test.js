@@ -68,7 +68,7 @@ test('header: three buttons, the rest in two menus', () => {
     const a = boot([S('Spring 2031', quick('XYZ101', '3.0'))]);
     assert.deepEqual(a.qa('.toolbar > button, .toolbar > .menu-wrap > button').map(b => b.id),
         ['import-menu-btn', 'whatif-btn', 'main-menu-btn']);
-    assert.deepEqual(a.qa('#import-menu button').map(b => b.id), ['import-sheet-btn', 'connect-sync-btn', 'import-btn']);
+    assert.deepEqual(a.qa('#import-menu button').map(b => b.id), ['import-sheet-btn', 'connect-sync-btn', 'import-preconnect-btn', 'import-btn']);
     assert.deepEqual(a.qa('#main-menu button, #main-menu select').map(b => b.id), ['toggle-lock-btn', 'sort-btn',
         'collapse-all-btn', 'scale-btn', 'theme-select', 'export-btn', 'print-btn', 'report-btn']);
     assert.deepEqual(a.qa('.toolbar .btn-primary'), []);

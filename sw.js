@@ -3,7 +3,7 @@
 // served file, run it, or visitors keep the old copy.
 
 // build:sw start
-const CACHE = 'grade-tracker-shell-1248e811ee291bf6';
+const CACHE = 'grade-tracker-shell-3da27f1d2035db28';
 const FILES = {
     'css/tailwind.min.css': 'sha256-Px1gf9obCA7Jiy4fIMtjslOJmxjQ10qVC3hR1IbkJKM=',
     'icons/apple-touch-icon.png': 'sha256-ei7w9Pw2Rhkro6ztowqnos+d8uJsy7eCMGWZiPUH1Q0=',
@@ -11,7 +11,7 @@ const FILES = {
     'icons/icon-192.png': 'sha256-vYOZ/v95OMbjobibgEI5jaZhhhRgBBUZ1lNkoP1BZLs=',
     'icons/icon-512.png': 'sha256-7Q3/2nosUPhGLnAoQR7HH52Xsz2ycKYhLKY+5RfdeMY=',
     'icons/maskable-512.png': 'sha256-y5M3jq2/lmx5CTkZBfXbS9z1Ke1O23E5ff5Xgt3Mwig=',
-    'index.html': 'sha256-QIErEee786EzQa1Z9/qTd8axVv6Y+2W7Hq6jHJB54R0=',
+    'index.html': 'sha256-F50ldAdIRBT66qSx1e5sypDoZIguQfrrNTY/sbgSL/I=',
     'js/backup.js': 'sha256-aatdOOYkyUsc9KO9dwSZGMTUz7dLLbncAX42uVZNko8=',
     'js/bar.js': 'sha256-U+VynnWqfnuSw5reXPCUXX79821GDL8PknZYFi+dvJs=',
     'js/boxes.js': 'sha256-bH+UnE4/gyPwnDqSz2F5FlnJrFj+Qdqqc9Dz7Cd2f14=',
@@ -28,8 +28,11 @@ const FILES = {
     'js/pack.js': 'sha256-2FN7qOLf2GkI5DxCWnc4rwt9DAkK0ZuWLUi+TsC4KdQ=',
     'js/pdf-read.js': 'sha256-Sk5VTVB6oFeJkuQj47pUY32hQ/9jYGJIcKhhCO199cU=',
     'js/planner.js': 'sha256-fg+zDHO3wxxUIUEN7SC3iAt6xifNyHY1U8qfnMdw+i8=',
+    'js/preconnect-dialog.js': 'sha256-MwiZu5j5k32DA8nQq0GO/P8xzr9dLwgnbU6GoXCMDd4=',
+    'js/preconnect.js': 'sha256-3G9dzt9IGolWDMtN2ObxcQEuukYzHAD21ZHyEDVam/0=',
     'js/print.js': 'sha256-0NRuRyIIMUX2fGdmBsBGFhMwNx675vbMc56UodFoQb4=',
     'js/progress.js': 'sha256-YHRXhjPYipK1EMeLTNY/BKXRpZDy0k2zKn7cC2FRFgo=',
+    'js/qr-read.js': 'sha256-KchXrkeT4ItZn3C4j8EuRugLVr7AvSqSk4pxHuFVPik=',
     'js/report-dialog.js': 'sha256-r+xUyWNcOrv7FLB2SMh40/6XhLsQWaXxfgIcaoUBuw0=',
     'js/scale-dialog.js': 'sha256-p5mIGkN8y9fdWhNjzgUgbuIF60GMB4lw91vOwi0jhfE=',
     'js/share-dialog.js': 'sha256-Q7bdLdh7zVmJwj3IXyDWpkB2LhTFgx7VjUed9qjBZCk=',
@@ -37,13 +40,15 @@ const FILES = {
     'js/sheet-dialog.js': 'sha256-tAQWw4n4SxCKv/9/D+ssvPaWUI0yPQiSmZpcz7OiS34=',
     'js/store.js': 'sha256-kda1Jd7Q+NTpPA9EomnP19c35wR3C2D5vZ6GqhwYn1w=',
     'js/theme.js': 'sha256-SoqoZrplFihWq07GzHxgB8adpzQOv+3eI441HNTzop8=',
-    'js/ui.js': 'sha256-+w+K14xkqiJR+a84OZbsC8hHbe2dznompKBDIZxip60=',
+    'js/ui.js': 'sha256-j2MsY6mejFJ+lVH7VOinSiARrLuI96Uf59hhvpkumuQ=',
     'js/whatif.js': 'sha256-cPOVfhompW1sAI+j5G+6LnfJXigQATlzAuS1m21k4OQ=',
     'manifest.webmanifest': 'sha256-BOSalmadQGADzwtDmdlyBLEdGHUKDoZ7W3BasEdRwEA=',
-    'styles.css': 'sha256-K3MDKr74aXw8ijH5wU+4x0CFcS4mbnssNf+wpvbuclY=',
+    'styles.css': 'sha256-g8o6Ztd/cXDFixig9EHa63kSRG6/thEU5zwFOLvtL2Y=',
     'vendor/chart.umd.min.js': 'sha256-NytI59TYiSW2IJFQ5giWZPb6hmW93yZdmZZJjE2fHy8=',
     'vendor/pdfjs/pdf.min.mjs': 'sha256-UirSyDvIoAEOfwzGDQiSt3yNK/LJcC3BIogxHZQnD0I=',
-    'vendor/pdfjs/pdf.worker.min.mjs': 'sha256-tMg1Pe0NiNLiAJV0op604MP/fpQuzfUe9fcVZqlmfzE='
+    'vendor/pdfjs/pdf.worker.min.mjs': 'sha256-tMg1Pe0NiNLiAJV0op604MP/fpQuzfUe9fcVZqlmfzE=',
+    'vendor/qr/decode.js': 'sha256-fO48BTkjHkD6Ef9a3+EWGr0irBusoay2iL00M4fM3VM=',
+    'vendor/qr/index.js': 'sha256-6InEyHR+WuGfbNwJrtUiluqIzDSu6eUupmYW4c3zD7k='
 };
 // build:sw end
 
